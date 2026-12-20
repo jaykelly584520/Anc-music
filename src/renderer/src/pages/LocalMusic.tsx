@@ -5,7 +5,7 @@ import type { LocalTrack, Track } from '../types'
 import { IconFolder, IconPlay } from '../components/Icons'
 
 /** LocalTrack → Track 适配（供 TrackList / 播放队列使用） */
-function toTrack(t: LocalTrack): Track {
+export function toTrack(t: LocalTrack): Track {
   return {
     guid: t.guid,
     title: t.title,

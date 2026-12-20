@@ -16,6 +16,7 @@ export interface FoliumSong {
 export interface FoliumCollection {
   id: string
   name: string
+  isLiked?: boolean
   creator?: { nickname: string }
   trackCount?: number
   coverUrl?: string
@@ -29,6 +30,9 @@ interface TrackText {
   translationFormat?: 'lrc' | 'krc'
 }
 export interface FoliumCapabilities {
+  'mutations@1': {
+    likeSong(id: string, liked: boolean): Promise<void>
+  }
   'search@1': {
     searchSongs(q: string, limit: number, offset: number): Promise<Page<FoliumSong>>
     searchPlaylists(q: string, limit: number, offset: number): Promise<Page<FoliumCollection>>
@@ -52,6 +56,7 @@ export interface FoliumCapabilities {
   }
   'library@1': {
     getUserPlaylists(userId: string, limit: number, offset: number): Promise<Page<FoliumCollection>>
+    getLikedSongIds(userId: string): Promise<{ ids: string[]; whole: boolean }>
   }
   'catalog@1': {
     getPlaylistTracks(id: string, limit: number, offset: number, collection?: FoliumCollection): Promise<Page<FoliumSong>>
@@ -78,7 +83,7 @@ const API_ORIGINS = new Set([
 const CALLS = new Set([
   'feed', 'feed_modes', 'search', 'search_playlists', 'song_detail', 'check_tracks',
   'lyrics', 'audio', 'playlist_tracks', 'playlist_detail', 'artist_songs', 'artist_detail',
-  'user_playlists', 'recent_played', 'login_status', 'login_qr_key', 'login_qr_create',
+  'user_playlists', 'liked_songs', 'like_song', 'recent_played', 'login_status', 'login_qr_key', 'login_qr_create',
   'login_qr_check', 'login_qr_cancel', 'logout'
 ])
 const slots = new Map([

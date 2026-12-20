@@ -117,6 +117,13 @@ const api = {
     list: () => ipcRenderer.invoke('platforms:list'),
     openApple: (url?: string) => ipcRenderer.invoke('platforms:apple-open', url),
     stopApplePlayback: (): Promise<void> => ipcRenderer.invoke('platforms:apple-stop'),
+    spotify: (action: 'prepare'|'load'|'reload'|'browser'|'close', page: import('../shared/spotify').SpotifyPage = 'home',
+        query?: string, current?: boolean) => ipcRenderer.invoke('platforms:spotify', action, page, query, current),
+    spotifyBounds: (bounds: import('../shared/spotify').PlayerRect | null) => ipcRenderer.send('platforms:spotify-bounds', bounds),
+    onSpotifyFailed: (fn: () => void) => {
+      ipcRenderer.on('platforms:spotify-failed', fn)
+      return () => { ipcRenderer.removeListener('platforms:spotify-failed', fn) }
+    },
     login: (id: string) => ipcRenderer.invoke('platforms:login', id),
     qrStart: (id: string) => ipcRenderer.invoke('platforms:qr-start', id),
     qrPoll: (id: string, key: string) => ipcRenderer.invoke('platforms:qr-poll', id, key),
@@ -127,6 +134,11 @@ const api = {
     cancel: (id: string) => ipcRenderer.invoke('platforms:cancel', id),
     /** 曲库（v2.10.137）：设置里选定的平台，主界面就从这里取歌 */
     libSearch: (id: string, kw: string) => ipcRenderer.invoke('platforms:lib-search', id, kw),
+    favoritePlaylists: () => ipcRenderer.invoke('platforms:favorite-playlists'),
+    favorites: (id: string, offset = 0, playlist?: string) => ipcRenderer.invoke('platforms:favorites', id, offset, playlist),
+    setFavorite: (id: string, track: string, liked: boolean, scope: string, playlist?: string,
+      metadata?: {title?:string;albumId?:string}) =>
+      ipcRenderer.invoke('platforms:set-favorite', id, track, liked, scope, playlist, metadata),
     libHome: (id: string, region?: 'cn' | 'tw') => ipcRenderer.invoke('platforms:lib-home', id, region),
     libPlaylistTracks: (id: string, pid: string) =>
       ipcRenderer.invoke('platforms:lib-playlist-tracks', id, pid),

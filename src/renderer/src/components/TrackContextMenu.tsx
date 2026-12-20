@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { api, canEditNas } from '../api'
+import { hasHeart, heartLabel, toggleHeart, useLikes } from '../favoriteActions'
 import { removalFor, trackOrigin, type Removal } from '../trackRemoval'
 import RemoveTrackDialog, { originName } from './RemoveTrackDialog'
 import { isPlatformGuid } from '../platformLibrary'
@@ -11,6 +12,7 @@ type Toast = { text: string; kind: 'ok' | 'err' }
 
 /** 歌曲右键菜单：播放 / 下一首播放 / 加入播放列表 / 收藏 / 添加到歌单 / 查看专辑 / 查看歌手 / 歌曲信息 */
 export default function TrackContextMenu(): React.JSX.Element | null {
+  useLikes()
   const ctx = usePlayer((s) => s.ctx)
   const source = usePlayer(s => s.source)
   const queue = usePlayer(s => ctx ? s.queue : null)
@@ -26,7 +28,6 @@ export default function TrackContextMenu(): React.JSX.Element | null {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const [showSub, setShowSub] = useState(false)
   const [playlists, setPlaylists] = useState<Playlist[] | null>(null)
-  const [favSet, setFavSet] = useState<Set<string> | null>(null)
   const [toast, setToast] = useState<Toast | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -54,17 +55,12 @@ export default function TrackContextMenu(): React.JSX.Element | null {
     setPos((prev) => (prev && prev.x === x && prev.y === y ? prev : { x, y }))
   }, [ctx, nasTrack])
 
-  // 懒加载收藏列表与歌单列表
+  // 收藏状态由所有界面共享。打开菜单只需要加载可用的歌单。
   useEffect(() => {
-    setFavSet(null)
     setPlaylists(null)
     setShowSub(false)
     if (!nasTrack) return
     let current = true
-    void api
-      .favorites()
-      .then((res) => { if (current) setFavSet(new Set(res.list.map((t) => t.guid))) })
-      .catch(() => { /* 失败时保留曲目自带状态 */ })
     void api
       .playlists()
       .then((res) => {
@@ -106,7 +102,7 @@ export default function TrackContextMenu(): React.JSX.Element | null {
     : origin + '曲库不支持直接删除，请在播放队列中选择要移除的歌曲'
   const { track, list, index } = ctx
   const at = pos ?? { x: ctx.x, y: ctx.y }
-  const isFav = track.isFavorite === true || (favSet?.has(track.guid) ?? false)
+  const isFav = hasHeart(track)
 
   const act = (fn: () => void): void => {
     closeCtx()
@@ -115,18 +111,9 @@ export default function TrackContextMenu(): React.JSX.Element | null {
 
   const toggleFav = async (): Promise<void> => {
     closeCtx()
-    if (!nasTrack || !canEditNas(track.guid)) return
     try {
-      if (isFav) {
-        await api.favoriteRemove(track.guid)
-        setToast({ text: '已取消收藏', kind: 'ok' })
-      } else {
-        await api.favoriteAdd(track.guid)
-        setToast({ text: '已收藏 ♡', kind: 'ok' })
-      }
-      usePlayer.setState((s) => ({
-        queue: s.queue.map((t) => (t.guid === track.guid ? { ...t, isFavorite: !isFav } : t))
-      }))
+      const message = await toggleHeart(track)
+      if (message) setToast({ text:message, kind:'ok' })
     } catch (e) {
       setToast({ text: `操作失败：${e instanceof Error ? e.message : '未知错误'}`, kind: 'err' })
     }
@@ -166,11 +153,9 @@ export default function TrackContextMenu(): React.JSX.Element | null {
           加入播放列表
         </button>
         <div className="ctx-sep" />
+        <button className="ctx-item" onClick={() => void toggleFav()}>{heartLabel(track, isFav)}</button>
         {nasTrack && (
           <>
-            <button className="ctx-item" onClick={() => void toggleFav()}>
-              {isFav ? '取消收藏' : '收藏'}
-            </button>
             <div
               className="ctx-item ctx-has-sub"
               onMouseEnter={() => setShowSub(true)}

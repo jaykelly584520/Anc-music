@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePlayer } from '../store'
 import { delegatesApple, useAppleMode } from '../applePlayback'
-import { api, canEditNas } from '../api'
+import HeartButton from './HeartButton'
 import type { Track } from '../types'
 import { albumName, artistNames, coverKey, fmtTime, qualityLabel, qualityIsHiRes, trackDuration } from '../utils'
 import Cover from './Cover'
-import { IconFolder, IconHeart, IconMore, IconPlay } from './Icons'
+import { IconFolder, IconMore, IconPlay } from './Icons'
 
 interface Props {
   tracks: Track[]
@@ -22,33 +22,8 @@ export default function TrackList({ tracks, currentGuid, onPlay }: Props): React
   const queue = usePlayer((s) => s.queue)
   const openCtx = usePlayer((s) => s.openCtx)
   const [appleMode] = useAppleMode()
-  const isNas = usePlayer((s) => s.source === 'fnos')
-  const canFavorite = (t: Track): boolean =>
-    isNas && !t.localPath && !t.sourcePlatform && canEditNas(t.guid)
-
-  // 行内 hover 按钮：收藏 / 更多
-  // v2.11.9：点 ♡ 后列表数据本身不会重新拉取（tracks 是父页的只读快照），
-  // 所以要有本地乐观层，否则点心形没任何反馈，用户会以为按钮是坏的。
-  const [favMap, setFavMap] = useState<Record<string, boolean>>({})
-  const isFavOf = (track: Track): boolean => favMap[track.guid] ?? track.isFavorite === true
-  const toggleFav = async (track: Track): Promise<void> => {
-    if (!canFavorite(track)) return
-    const isFav = isFavOf(track)
-    setFavMap((m) => ({ ...m, [track.guid]: !isFav }))
-    try {
-      if (isFav) await api.favoriteRemove(track.guid)
-      else await api.favoriteAdd(track.guid)
-      usePlayer.setState((s) => ({
-        queue: s.queue.map((t) => (t.guid === track.guid ? { ...t, isFavorite: !isFav } : t))
-      }))
-    } catch {
-      setFavMap((m) => ({ ...m, [track.guid]: isFav })) // 服务端失败就吐回原状
-    }
-  }
-
   useEffect(() => {
     setLimit(STEP)
-    setFavMap({}) // 换了一批曲目（切页/刷新）就丢掉乐观层，以服务端数据为准
   }, [tracks])
 
   useEffect(() => {
@@ -141,17 +116,8 @@ export default function TrackList({ tracks, currentGuid, onPlay }: Props): React
                   <IconFolder size={15} />
                 </button>
               )}
-              {canFavorite(track) && (
-                <button
-                  className={isFavOf(track) ? 'fav' : ''}
-                  title={isFavOf(track) ? '取消收藏' : '收藏'}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    void toggleFav(track)
-                  }}
-                >
-                  <IconHeart size={15} />
-                </button>
+              {(track.sourcePlatform || track.localPath || !track.guid.startsWith('pl:')) && (
+                <HeartButton track={track} size={15} />
               )}
               <button
                 title="更多操作"

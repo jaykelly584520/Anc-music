@@ -91,8 +91,9 @@ export default function Sidebar(): React.JSX.Element {
       <nav aria-label="音乐库">
       {LIBRARY.filter(item => {
         if (isNas) return true
-        if (source === 'qishui') return !['favorites', 'albums', 'recent-played', 'recent-added'].includes(item.key)
-        return !['favorites', 'artists', 'recent-played', 'recent-added'].includes(item.key)
+        if (source === 'spotify') return !['songs','recent-played','recent-added'].includes(item.key)
+        if (source === 'qishui') return !['albums', 'recent-played', 'recent-added'].includes(item.key)
+        return !['artists', 'recent-played', 'recent-added'].includes(item.key)
       }).map((item) => (
         <button
           aria-current={route.name === item.key || ACTIVE_PARENT[route.name] === item.key ? 'page' : undefined}

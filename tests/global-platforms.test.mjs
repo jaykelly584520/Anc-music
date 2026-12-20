@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { appleAlbumTracks, appleHome, appleSearch, appleStream } from '../src/main/platforms/api/apple.ts'
-import { appleProbe, spotifyProbe, ytmusicProbe } from '../src/main/platforms/globalProfiles.ts'
+import { appleProbe, spotifyProbe } from '../src/main/platforms/globalProfiles.ts'
 
 test('Apple 榜单与用户选择的官方播放地区一致，只接受支持的地区', async t => {
   const regions=[]
@@ -104,20 +104,15 @@ test('Apple 不混入其他专辑和歌曲的试听地址', async t => {
   await assert.rejects(appleStream('x'), /编号无效/)
 })
 
-test('Apple、YouTube Music 网页未登录和登录状态区分', async () => {
+test('Apple Music 网页未登录和登录状态区分', async () => {
   const html = text => ({ fetch: async () => new Response(text) })
   assert.equal(await appleProbe(html('{"appleId":null}')), null)
   assert.equal((await appleProbe(html('{"appleId":"Sample"}'))).account, 'Sample')
-  assert.equal(await ytmusicProbe(html('{"LOGGED_IN":false,"accountName":{"simpleText":"visitor"}}')), null)
-  assert.equal((await ytmusicProbe(html('{"LOGGED_IN":true,"accountName":{"simpleText":"Sample"}}'))).account, 'Sample')
 })
 
-test('Spotify 不将匿名或无信息的网页会话当作会员', async () => {
-  const session = (anonymous, profile) => ({ fetch: async url => Response.json(
-    url.endsWith('/me') ? profile : { isAnonymous: anonymous, accessToken: 'test-only' }
-  ) })
-  assert.equal(await spotifyProbe(session(true, { id: 'guest' })), null)
-  assert.equal(await spotifyProbe(session(false, {})), null)
-  assert.equal((await spotifyProbe(session(false, { id: 'id' }))).detail, 'Spotify · 网页账号')
-  assert.equal((await spotifyProbe(session(false, { id: 'id', product: 'premium' }))).detail, 'Spotify · Premium')
+test('Spotify 账号和会员状态保留在官方会话，Anc 不提取网页令牌', async () => {
+  let reads = 0
+  const session = {fetch:async () => { reads++; throw Error('unexpected request') }}
+  assert.equal(await spotifyProbe(session), null)
+  assert.equal(reads,0)
 })

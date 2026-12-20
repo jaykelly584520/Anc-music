@@ -98,20 +98,10 @@ test('QQ 歌词兼容带 BOM、转义文本和 Base64 翻译', async t => {
   assert.equal(r.translation, '[00:01]夏天')
 })
 
-test('波点专辑不可用时保留歌曲，第一条试听请求超时时继续尝试', async t => {
-  mock(t, url => {
-    if (url.searchParams.get('ft') === 'music') return { abslist: [{ rid: 123, name: 'Hello' }] }
-    if (url.searchParams.get('type') === 'convert_url3') return new Response('https://example.org/sample.mp3')
-    throw new Error('offline')
-  })
-  const r = await api.search('bodian', 'Hello')
-  assert.equal(r.tracks[0].id, '123')
-  assert.equal((await api.stream('bodian', '123')).url, 'https://example.org/sample.mp3')
-})
 
 test('平台全线失败时不伪装成空搜索', async t => {
   mock(t, () => new Response('offline', { status: 503 }))
-  for (const id of ['netease', 'bodian', 'kugou', 'qq']) {
+  for (const id of ['netease', 'kugou', 'qq']) {
     await assert.rejects(api.search(id, 'Hello'), /搜索暂不可用/)
   }
 })
@@ -186,18 +176,6 @@ test('QQ 仅将可选文件标为曲库上限，流地址不预设 128 kbps 或 
   assert.equal(unknown.bitrate, undefined)
 })
 
-test('波点标明试听，忽略曲库可选 FLAC 和请求参数中的码率', async t => {
-  mock(t, url => url.searchParams.has('ft')
-    ? { abslist: [{ rid: 1, name: 'Track', FORMATS: 'FLAC|MP3' }] }
-    : new Response('https://example.org/clip.mp3'))
-  const [song] = (await api.search('bodian', 'Track')).tracks
-  assert.equal(song.preview, true)
-  assert.equal(song.format, undefined)
-  const stream = await api.stream('bodian', song.id)
-  assert.equal(stream.preview, true)
-  assert.equal(stream.format, 'mp3')
-  assert.equal(stream.bitrate, undefined)
-})
 
 test('网易云和 QQ 音乐按 ID 直接取词，保留译文与毫秒时间', async t => {
   const requests = []

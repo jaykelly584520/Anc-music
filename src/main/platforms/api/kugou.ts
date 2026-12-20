@@ -83,6 +83,32 @@ export function setDevice(mid: string): void {
 
 export const deviceMid = (): string => device.mid
 
+/** 沿用本次扫码授权的设备和登录态，只允许访问本人歌单所需的四个操作。 */
+export async function kugouCloudRequest(cookie: string, action: 'lists'|'songs'|'add'|'remove',
+  params: Record<string,unknown>): Promise<unknown> {
+  const uid = Number(/(?:^|;\s*)userid=(\d+)(?:;|$)/.exec(cookie)?.[1])
+  const token = /(?:^|;\s*)token=([^;]+)/.exec(cookie)?.[1]
+  if (!token || !Number.isSafeInteger(uid) || uid < 1) throw new Error('请在音源与账号中使用酷狗扫码登录')
+  const path = {lists:'/v7/get_all_list',songs:'/v4/get_list_all_file_v3',
+    add:'/cloudlist.service/v6/add_song', remove:'/v4/delete_songs'}[action]
+  const now = Math.floor(Date.now()/1000)
+  const input: Record<string,string|number> = {...baseParams(device.mid),appid:APPID,clienttime:now,userid:uid,token}
+  if (action === 'lists') input.plat = 1
+  if (action === 'add') { input.last_time = now; input.last_area = 'gztx' }
+  const body = JSON.stringify({...params,userid:uid,token})
+  input.signature = signAndroid(input,body)
+  const headers = {...headersFor(device.mid,now),'Content-Type':'application/json',
+    ...action === 'add' ? {} : {'x-router':'cloudlist.service.kugou.com'}}
+  const response = await req('https://gateway.kugou.com' + path + '?' + qs(input), {
+    method:'POST',headers,body,sessionFetch:(url,init) => fetch(url,{...init,redirect:'error'})
+  }).catch(() => { throw new Error('无法连接酷狗收藏服务') })
+  const reply = response.json as {status?:number;error_code?:number;data?:unknown} | null
+  if (response.status !== 200 || reply?.status !== 1 || Number(reply.error_code || 0) !== 0) {
+    throw new Error('酷狗未确认请求，请检查扫码登录状态后刷新')
+  }
+  return reply.data
+}
+
 export async function qrStart(): Promise<QrStart> {
   const attempt = { key: '', jar: '' }
   activeQr = attempt

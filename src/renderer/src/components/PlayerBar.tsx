@@ -1,12 +1,11 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { usePlayer } from '../store'
-import { api, canEditNas } from '../api'
+import HeartButton from './HeartButton'
 import { coverKey, fmtTime } from '../utils'
 import { delegatesApple, openAppleMusic, useAppleMode } from '../applePlayback'
 import { TrackCredits } from './TrackCredits'
 import Cover from './Cover'
 import {
-  IconHeart,
   IconMore,
   IconNext,
   IconPause,
@@ -45,8 +44,6 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
   }, [])
 
   const track = index >= 0 ? queue[index] : undefined
-  const isNas = usePlayer((s) => s.source === 'fnos')
-  const nasTrack = isNas && track && !track.localPath && !track.sourcePlatform && canEditNas(track.guid)
   const [appleMode] = useAppleMode()
   const official = delegatesApple(track, appleMode) && !playing && !pendingPlay
   const quality = official ? null : effectQuality(track?.audioSpec)
@@ -57,20 +54,6 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
     else setLyricsVisible(true)
   }
 
-  // 收藏（与全屏播放页同一套接口）
-  const toggleFav = async (): Promise<void> => {
-    if (!track || !nasTrack || !canEditNas(track.guid)) return
-    const isFav = track.isFavorite === true
-    try {
-      if (isFav) await api.favoriteRemove(track.guid)
-      else await api.favoriteAdd(track.guid)
-      usePlayer.setState((s) => ({
-        queue: s.queue.map((t) => (t.guid === track.guid ? { ...t, isFavorite: !isFav } : t))
-      }))
-    } catch {
-      /* 忽略 */
-    }
-  }
 
   // 先留一整行给歌手和专辑。歌名较长且下一行放得下时，再把音质移过去。
   const textRef = useRef<HTMLDivElement>(null)
@@ -166,14 +149,8 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
             </div>
           </div>
         </div>
-        {nasTrack && (
-          <button
-            className={`icon-btn${track.isFavorite ? ' fav' : ''}`}
-            title={track.isFavorite ? '取消收藏' : '收藏'}
-            onClick={() => void toggleFav()}
-          >
-            <IconHeart size={16} />
-          </button>
+        {track && (
+          <HeartButton track={track} size={16} className="icon-btn" />
         )}
       </div>
       <div className="pb-buttons">

@@ -5,7 +5,7 @@ import { filterPlaybackQueue } from '../src/renderer/src/logoutQueue.ts'
 
 const nas = { guid:'track_01', title:'a' }
 const local = { guid:'local:123', localPath:'demo.flac' }
-const platforms = ['qishui','netease','kugou','qq','apple','bodian','spotify','ytmusic',
+const platforms = ['qishui','netease','kugou','qq','apple','spotify',
   'navidrome','subsonic','audiostation','emby','jellyfin']
 const plan=(track,queue,source='fnos',index=0)=>removalFor({track,index,fromQueue:true},queue,source)
 test('NAS file operations require the NAS library and a NAS track', () => {

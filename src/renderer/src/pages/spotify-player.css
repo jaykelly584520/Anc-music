@@ -1,0 +1,10 @@
+.app .content-scroll:has(.spotify-page) { padding: 14px 17px 10px; overflow: hidden }
+.spotify-page { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height:0 }
+.spotify-toolbar { display:flex; align-items:center; gap:7px; flex-wrap:wrap }
+.spotify-toolbar strong { font-size: calc(var(--ui-body) + 4px); padding-right:6px }
+.spotify-toolbar form { display:flex; align-items:center; gap:6px; flex: 1 1 170px }
+.spotify-toolbar .btn { padding:7px 11px; min-height:30px; white-space:nowrap; display:inline-flex; gap:5px; align-items:center }
+.spotify-toolbar input { width:100%; min-width: 95px; padding:8px 13px; color:var(--text); background:var(--surface); border-radius:18px; border:1px solid var(--line); font-size:var(--ui-body) }
+.spotify-canvas { display:grid; flex:1 1 0; place-items:center; background:#121212; color:#efedf3; min-height:0 }
+.spotify-canvas [role=alert] { padding:20px; text-align:center; line-height:1.7 }
+.spotify-foot { color:var(--text-2); font-size:var(--ui-small); line-height:1.5 }

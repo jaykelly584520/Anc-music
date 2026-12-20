@@ -10,18 +10,18 @@ import type { PlatformSource } from './platformLibrary'
 
 const KEY = 'anc:source'
 
-/** 只把真正有原生曲库接口的平台放进音源切换器。 */
+/** 官方播放器和原生曲库使用同一套音源切换流程。 */
 export const sourceMode = {
   fnos: 'nas',
   netease: 'library', kugou: 'library', qq: 'library',
-  apple: 'subscription', bodian: 'preview',
-  ytmusic: 'web', spotify: 'web', qishui: 'library',
+  apple: 'subscription',
+  spotify: 'official', qishui: 'library',
   navidrome: 'server', subsonic: 'server', audiostation: 'server',
   emby: 'server', jellyfin: 'server'
-} as const satisfies Record<PlatformSource, 'nas' | 'library' | 'subscription' | 'preview' | 'web' | 'server'>
+} as const satisfies Record<PlatformSource, 'nas' | 'library' | 'subscription' | 'official' | 'server'>
 
 export function canSwitchSource(id: string): id is PlatformSource {
-  return Object.hasOwn(sourceMode, id) && sourceMode[id as PlatformSource] !== 'web'
+  return Object.hasOwn(sourceMode, id)
 }
 
 let current: PlatformSource = 'fnos'

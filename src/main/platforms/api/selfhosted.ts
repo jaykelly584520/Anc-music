@@ -40,6 +40,24 @@ function cfgOf(id: PlatformId): ServerConfig {
   return cfg
 }
 
+export const shPersonalPlaylists = () => syno.synoPersonalPlaylists(cfgOf('audiostation'))
+
+export async function shSetFavorite(id: PlatformId, trackId: string, liked: boolean, playlist?: string) {
+  const cfg = cfgOf(id)
+  if (id === 'navidrome' || id === 'subsonic') return sub.subsonicSetFavorite(cfg, trackId, liked)
+  if (id === 'emby' || id === 'jellyfin') return emby.embySetFavorite(cfg, trackId, liked)
+  if (id === 'audiostation' && playlist) return syno.synoSetFavorite(cfg,playlist,trackId,liked)
+  throw new Error('请先指定用于同步的 Audio Station 歌单')
+}
+
+export async function shFavorites(id: PlatformId, offset = 0, playlist?: string) {
+  const cfg = cfgOf(id)
+  if (id === 'navidrome' || id === 'subsonic') return sub.subsonicFavorites(cfg, id)
+  if (id === 'emby' || id === 'jellyfin') return emby.embyFavorites(cfg, id, offset)
+  if (id === 'audiostation' && playlist) return syno.synoFavorites(cfg,playlist)
+  throw new Error('请关联 Audio Station 上的个人歌单')
+}
+
 export async function shSearch(id: PlatformId, kw: string): Promise<LibSearch> {
   const cfg = cfgOf(id)
   if (id === 'navidrome' || id === 'subsonic') return sub.subsonicSearch(cfg, id, kw)

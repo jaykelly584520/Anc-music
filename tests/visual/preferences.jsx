@@ -1,5 +1,8 @@
 import React from 'react'
 import {usePlayer} from '../../src/renderer/src/store'
+import Favorites from '../../src/renderer/src/pages/Favorites'
+import AppleHeartDialog from '../../src/renderer/src/components/AppleHeartDialog'
+import NowPlaying from '../../src/renderer/src/components/NowPlaying'
 import Settings from '../../src/renderer/src/pages/Settings'
 import Sidebar from '../../src/renderer/src/components/Sidebar'
 import PlayerBar from '../../src/renderer/src/components/PlayerBar'
@@ -13,16 +16,20 @@ import {api} from '../../src/renderer/src/api'
 function Preview({radio}) {
   useOnlineUpdates()
   const isHome = usePlayer(s=>s.route.name==='home')
+  const showLikes = usePlayer(s=>s.route.name==='favorites')
+  const lyrics = usePlayer(s=>s.showLyrics)
   return <div className="app">
     <TitleBar />
     <div className="workspace">
       <Sidebar />
       <div className="content"><div className="content-scroll">
-        {radio ? <Playlists /> : isHome ? <Home /> : <Settings />}
+        {radio ? <Playlists /> : showLikes ? <Favorites /> : isHome ? <Home /> : <Settings />}
       </div></div>
     </div>
     <PlayerBar />
+    {lyrics && <NowPlaying />}
     <TrackContextMenu />
+    <AppleHeartDialog />
   </div>
 }
 
@@ -34,7 +41,7 @@ export async function testPreferences({root, settle, frame}) {
   let notify
   Object.assign(window.fn,{
     platforms:{...window.fn.platforms,
-      list: success(['qishui','apple','kugou','netease','qq','spotify','ytmusic','bodian','jellyfin','emby','navidrome','subsonic','audioStation'].map(id => ({id,linked:false}))),
+      list: success(['qishui','apple','kugou','netease','qq','spotify','jellyfin','emby','navidrome','subsonic','audiostation'].map(id => ({id,linked:false}))),
       serverGet:success({}),onChanged:off},
     app:{gpuInfo:async()=>({accelerated:true,fails:0})},
     coverCache:{stats:success({count:2043,bytes:350586975})},
@@ -76,6 +83,10 @@ export async function testPreferences({root, settle, frame}) {
   const actions=[]
   window.fn.platforms.openApple=async url=>{actions.push('app '+url);return {ok:true}}
   window.fn.app.openExternal=async url=>{actions.push('browser '+url);return {ok:true}}
+  if(new URLSearchParams(location.search).get('samples')==='favorites') {
+    const {testFavorites}=await import('./favoriteActions.jsx')
+    return testFavorites({root,Preview,usePlayer,settle,snap,check,click,$,$$,actions})
+  }
   for(const theme of ['dark','light']) {
     document.documentElement.dataset.theme=theme
     document.documentElement.dataset.uiSize=theme==='dark'?'small':'large'

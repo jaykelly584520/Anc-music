@@ -79,8 +79,8 @@ export function probedSpec(track: Track, measured: AudioSpec): AudioSpec {
 export function lyricDuration(track: Track, durationMs: number): number {
   const spec = track.audioSpec
   if (!spec?.preview) return Math.round(durationMs / 1000)
-  // 试听长度不参与原曲匹配。波点的曲目时长来自原曲，Apple 榜单可能只有片段长度。
-  return Math.round((spec.fullDurationMs || (track.sourcePlatform === 'bodian' ? durationMs : 0)) / 1000)
+  // 试听长度不参与原曲匹配。Apple 榜单可能只有片段长度。
+  return Math.round((spec.fullDurationMs || 0) / 1000)
 }
 
 /** Use the bytes of the actual stream and the duration from the audio element.

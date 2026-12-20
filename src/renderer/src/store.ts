@@ -2545,8 +2545,13 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     }
     const track = saved?.track
     if (!track || !track.guid || typeof track.guid !== 'string') return
-    const permitted = (t: Track): boolean => Boolean(t && typeof t.guid === 'string' && t.guid &&
-      (allowNas || t.localPath || parseGuid(t.guid)))
+    const permitted = (t: Track): boolean => {
+      if (!t?.guid || typeof t.guid !== 'string') return false
+      const ref = parseGuid(t.guid)
+      if (ref || t.sourcePlatform || t.guid.startsWith('pl:')) return !!ref && ref.kind === 't' &&
+        canSwitchSource(ref.platform) && ref.platform === st.source && st.source !== 'spotify' && st.source !== 'fnos'
+      return !!t.localPath || (allowNas && st.source === 'fnos')
+    }
     if (!permitted(track)) return
     const pos = typeof saved.time === 'number' && Number.isFinite(saved.time) ? Math.max(0, saved.time) : 0
     const savedQueue = Array.isArray(saved.queue) ? saved.queue.filter(permitted) : []
@@ -2770,6 +2775,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     if (get().source === 'apple' || get().queue[get().index]?.sourcePlatform === 'apple') {
       void window.fn.platforms.stopApplePlayback?.().catch(() => {})
     }
+    if (get().source === 'spotify') void window.fn.platforms.spotify?.('close').catch(() => {})
     stopPlaybackSession()
     applySource(s)
     if (seed) primeLibrary(seed)

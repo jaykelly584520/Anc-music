@@ -1182,7 +1182,7 @@ function registerIpc(): void {
     if (lyricWin && !lyricWin.isDestroyed()) lyricWin.setResizable(!locked)
   })
 
-  // 多平台账号（网易云 / 酷狗 / QQ / Spotify / YT / Apple / 波点 / 汽水）
+  // 多平台账号（网易云 / 酷狗 / QQ / Spotify / Apple / 汽水）
   registerPlatformIpc(() => win)
 }
 

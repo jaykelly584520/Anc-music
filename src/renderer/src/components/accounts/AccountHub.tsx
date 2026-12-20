@@ -19,9 +19,7 @@ interface Meta {
 
 const CATEGORIES: [string, PlatformId[]][] = [
   ['个人曲库', ['fnos']],
-  ['在线音乐', ['netease', 'kugou', 'qq', 'qishui', 'apple']],
-  ['试听', ['bodian']],
-  ['网页播放器', ['ytmusic', 'spotify']],
+  ['在线音乐', ['netease', 'kugou', 'qq', 'qishui', 'apple', 'spotify']],
   ['自建服务器', ['navidrome', 'subsonic', 'audiostation', 'emby', 'jellyfin']]
 ]
 const ORDER = CATEGORIES.flatMap(([, ids]) => ids)
@@ -33,8 +31,6 @@ const META: Record<PlatformId, Meta> = {
   netease: { id: 'netease', name: '网易云', color: '#E60026', mark: '云' },
   kugou: { id: 'kugou', name: '酷狗', color: '#2C6BF3', mark: 'K' },
   qq: { id: 'qq', name: 'QQ音乐', color: '#1EBE4C', mark: 'Q' },
-  bodian: { id: 'bodian', name: '波点', color: '#1FBFA8', mark: '波' },
-  ytmusic: { id: 'ytmusic', name: 'YT Music', color: '#F5194C', mark: 'Y' },
   spotify: { id: 'spotify', name: 'Spotify', color: '#1ED760', mark: 'S' },
   qishui: { id: 'qishui', name: '汽水音乐', color: '#1F5C4A', mark: '汽' },
   navidrome: { id: 'navidrome', name: 'Navidrome', color: '#3E63DD', mark: 'N' },
@@ -226,7 +222,6 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
   const [checking, setChecking] = useState(false)
   const [editing, setEditing] = useState(false)
   const [srvLoading, setSrvLoading] = useState(false)
-  const [webQuery, setWebQuery] = useState('')
   const [busy, setBusy] = useState(false)
 
   /** 在设置页内显示检测、加载和失败信息。切换成功后进入曲库首页。 */
@@ -365,7 +360,7 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
     }
     const v = viewOf(id)
     if (!v && viewError) return { on: false, text: '状态未知' }
-    if (sourceMode[id] === 'web' && !v?.linked) return { on: false, text: '浏览器打开' }
+    if (id === 'spotify' && !v?.linked) return { on: false, text: '官方播放器' }
     if (id === 'qishui' && !v?.linked) return { on: false, text: '游客可用' }
     if (id === 'apple' && appleMode === 'browser') return { on: false, text: '系统浏览器' }
     if (id === 'apple') return v?.verified ? { on: true, text: '官方窗口已登录' }
@@ -376,7 +371,7 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
       return v.verified ? { on: true, text: v.account || '已验证' } : { on: false, text: '待验证' }
     }
     if (v?.linked) return v.verified ? { on: true, text: v.account || '已登录' } : { on: false, text: '账号待验证' }
-    return { on: false, text: sourceMode[id] === 'library' || sourceMode[id] === 'preview' ? '游客可用' : '未登录' }
+    return { on: false, text: sourceMode[id] === 'library' ? '游客可用' : '未登录' }
   }
 
   const meta = META[sel]
@@ -386,13 +381,10 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
   const isCurrent = String(source) === sel
   const mode = sourceMode[sel]
   const headTitle = isServer ? `${meta.name} 服务器` : meta.name
-  const webOnly = mode === 'web'
   const support = sel === 'qishui'
-    ? '可搜索歌曲、听推荐和场景电台。部分歌曲仅提供试听。'
-    : webOnly
-    ? '在默认浏览器中搜索和播放。当前曲库和队列保持不变。'
+    ? '可搜索歌曲、听推荐和场景电台。登录后可同步喜欢的歌曲。部分歌曲仅提供试听。'
+    : sel === 'spotify' ? '设为当前音源后，在 Anc 内打开 Spotify 官方播放器，登录后即可访问资料库和喜欢的歌曲。'
     : sel === 'apple' ? '用 Apple 账户登录后，可在官方播放器使用已有订阅。可播放内容由账号和地区决定。'
-    : sel === 'bodian' ? '通过酷我公开曲库浏览和搜索，仅提供试听片段。'
     : mode === 'library' ? '可直接搜索和浏览公开曲库。实际播放范围和音质取决于平台授权。'
     : ''
   const disableSwitch = checking || busy || (isServer && (!remoteLinked || srvBusy || srvLoading || editing)) || (sel === 'fnos' && !fnosOn)
@@ -465,7 +457,7 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
 
   // 先在目标音源上验证。失败或切走时，当前曲库与队列保持原样。
   const checkLibrary = async (activate: boolean): Promise<void> => {
-    if (webOnly || checking || (activate && (disableSwitch || isCurrent))) return
+    if (checking || (activate && (disableSwitch || isCurrent))) return
     const rev = panel.current
     const before = usePlayer.getState()
     setChecking(true)
@@ -474,7 +466,12 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
     try {
       let message = ''
       let seed: LibrarySeed | undefined
-      if (sel === 'fnos') {
+      if (sel === 'spotify') {
+        const result = await window.fn.platforms.spotify('prepare')
+        if (!result.ok) throw new Error(result.msg)
+        seed = { source: sel }
+        message = '官方播放器已加载'
+      } else if (sel === 'fnos') {
         const [profile, library] = await Promise.all([api.me(), activate ? prepareLibrary(sel) : undefined])
         if (rev !== panel.current) return
         if (!profile) throw new Error('未能确认当前飞牛账号')
@@ -511,11 +508,9 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
     }
   }
 
-  const openOfficial = async (query = ''): Promise<void> => {
+  const openOfficial = async (): Promise<void> => {
     const rev = panel.current
-    const term = encodeURIComponent(query.trim())
-    const url = term && sel === 'spotify' ? `https://open.spotify.com/search/${term}`
-      : term && sel === 'ytmusic' ? `https://music.youtube.com/search?q=${term}` : remote?.homeUrl
+    const url = remote?.homeUrl
     if (!url) return
     try {
       const result = await window.fn.app.openExternal(url)
@@ -797,7 +792,6 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
                 setAdvanced(false)
                 setLyricBusy(false)
                 paneRef.current?.scrollTo(0, 0)
-                setWebQuery('')
                 setSel(r.id)
                 setSwitchNote('')
                 usePlayer.setState({ authError: '' })
@@ -829,13 +823,10 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
         <div className="ac-pane-head">
           <Mark p={meta} />
           <span className="ac-pane-title">{headTitle}</span>
-          {mode === 'preview' && <span className="ac-kind">仅试听</span>}
           <span className="ac-pane-head-gap" />
-          {hasQueue && !webOnly && !isCurrent && !disableSwitch &&
+          {hasQueue && !isCurrent && !disableSwitch &&
             <span className="ac-switch-hint">切换后将停止播放并清空队列</span>}
-          {webOnly ? (
-            <button className="ac-switch" disabled={!remote?.homeUrl} onClick={() => void openOfficial()}>打开官网 ↗</button>
-          ) : isCurrent ? (
+          {isCurrent ? (
             <span className="ac-switch is-on">{sel === 'fnos' && !fnosOn ? '需要登录' : '当前音源'}</span>
           ) : (
             <button className="ac-switch" disabled={disableSwitch} onClick={() => void checkLibrary(true)}>
@@ -845,22 +836,10 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
         </div>
         {support && <div className="ac-support">
           <span>{support}</span>
-          {!webOnly && (
-            <button className="ac-link" disabled={checking} onClick={() => void checkLibrary(false)}>
+          <button className="ac-link" disabled={checking} onClick={() => void checkLibrary(false)}>
               {checking ? '检查中…' : '检查连接'}
             </button>
-          )}
         </div>}
-        {(sel === 'spotify' || sel === 'ytmusic') && (
-          <form className="ac-search-site" onSubmit={(event) => {
-            event.preventDefault()
-            if (webQuery.trim()) void openOfficial(webQuery)
-          }}>
-            <label className="ac-field"><input value={webQuery} onChange={e => setWebQuery(e.target.value)}
-              aria-label={`搜索 ${meta.name}`} placeholder="歌曲、专辑或艺人" /></label>
-            <button className="btn btn-ghost" type="submit" disabled={!webQuery.trim()}>网页搜索 ↗</button>
-          </form>
-        )}
         {switchNote && <div role="status" className="ac-switch-note">{switchNote}</div>}
 
         {sel === 'fnos' ? (
@@ -1042,7 +1021,19 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
               </div>
             </div>
           )
-        ) : webOnly && !remoteLinked ? null : sel === 'apple' ? (
+        ) : sel === 'spotify' ? (
+          <div className="ac-profile ac-apple"><div className="ac-profile-meta">
+            <div className="ac-profile-name">Spotify 官方播放器</div>
+            <div className="ac-profile-sub">账号、红心与播放由 Spotify 管理。若设备无法播放受保护的内容，请用系统浏览器。</div>
+            <div className="ac-profile-acts">
+              {isCurrent && <button className="btn btn-primary" onClick={() => usePlayer.getState().navigate({name:'home'})}>进入播放器</button>}
+              {isCurrent && <button className="btn btn-ghost" onClick={() => usePlayer.getState().navigate({name:'favorites'})}>喜欢的歌曲</button>}
+              <button className="btn btn-ghost" onClick={() => void openOfficial()}>系统浏览器 ↗</button>
+              <button className="btn btn-ghost" disabled={busy} onClick={() => void doRemoteLogout()}>退出本机账号</button>
+            </div>
+            {note && <div className="ac-note">{note}</div>}
+          </div></div>
+        ) : sel === 'apple' ? (
           remote && <AppleProfile view={remote} busy={busy || checking} note={note} logout={doRemoteLogout} />
         ) : remoteLinked ? (
           <div className="ac-profile">

@@ -42,9 +42,9 @@ export class PlatformVault {
     return this.data[id]
   }
 
-  set(id: PlatformId, link: Omit<PlatformLink, 'since'>): PlatformLink {
+  set(id: PlatformId, link: Omit<PlatformLink, 'since'>, newLogin = false): PlatformLink {
     const prev = this.data[id]
-    const next: PlatformLink = { ...link, since: prev?.account === link.account ? prev.since : Date.now() }
+    const next: PlatformLink = { ...link, since: !newLogin && prev?.account === link.account ? prev.since : Date.now() }
     this.data[id] = next
     this.flush()
     return next

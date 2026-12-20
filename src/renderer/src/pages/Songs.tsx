@@ -5,45 +5,14 @@ import TrackList from '../components/TrackList'
 import { IconRefresh, IconShuffle } from '../components/Icons'
 import { useAsync } from '../hooks'
 import { usePlayer } from '../store'
-import { artistNames, trackDuration } from '../utils'
-import type { Track } from '../types'
+import { sortTracks, SORTS, type SortKey } from '../trackSort'
 
 interface Props {
   title: string
   desc?: string
-  mode: 'all' | 'favorites'
 }
 
-type SortKey = 'default' | 'title' | 'artist' | 'album' | 'dur-long' | 'dur-short'
-
-const SORTS: [SortKey, string][] = [
-  ['default', '默认排序'],
-  ['title', '按标题 A→Z'],
-  ['artist', '按歌手'],
-  ['album', '按专辑'],
-  ['dur-long', '时长 长→短'],
-  ['dur-short', '时长 短→长']
-]
-
-const sortTracks = (list: Track[], sort: SortKey): Track[] => {
-  const arr = [...list]
-  switch (sort) {
-    case 'title':
-      return arr.sort((a, b) => a.title.localeCompare(b.title, 'zh'))
-    case 'artist':
-      return arr.sort((a, b) => artistNames(a).localeCompare(artistNames(b), 'zh'))
-    case 'album':
-      return arr.sort((a, b) => (a.album?.name ?? '').localeCompare(b.album?.name ?? '', 'zh'))
-    case 'dur-long':
-      return arr.sort((a, b) => trackDuration(b) - trackDuration(a))
-    case 'dur-short':
-      return arr.sort((a, b) => trackDuration(a) - trackDuration(b))
-    default:
-      return arr
-  }
-}
-
-export default function Songs({ title, desc, mode }: Props): React.JSX.Element {
+export default function Songs({ title, desc }: Props): React.JSX.Element {
   const playQueue = usePlayer((s) => s.playQueue)
   const playShuffle = usePlayer((s) => s.playShuffle)
   const queue = usePlayer((s) => s.queue)
@@ -56,10 +25,7 @@ export default function Songs({ title, desc, mode }: Props): React.JSX.Element {
   const [syncing, setSyncing] = useState(false)
   const [syncMsg, setSyncMsg] = useState('')
 
-  const { data, loading, error, reload } = useAsync(async () => {
-    if (mode === 'favorites') return (await api.favorites()).list
-    return await api.allTracks()
-  }, [mode, nasRev])
+  const { data, loading, error, reload } = useAsync(() => api.allTracks(), [nasRev])
 
   const tracks = useMemo(() => sortTracks(data ?? [], sort), [data, sort])
 

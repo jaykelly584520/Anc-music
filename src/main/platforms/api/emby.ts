@@ -184,6 +184,43 @@ function toPlaylist(cfg: ServerConfig, platform: PlatformId, raw: unknown): LibP
   }
 }
 
+export async function embyFavorites(cfg: ServerConfig, platform: PlatformId, offset: number) {
+  await ensureToken(cfg)
+  const result = await call(cfg, '/Items', {
+    Recursive: true, IncludeItemTypes: 'Audio', Filters: 'IsFavorite', IsFavorite: true,
+    Fields: AUDIO_FIELDS, StartIndex: offset, Limit: 200, EnableTotalRecordCount: true
+  })
+  if (!Array.isArray(result.Items)) throw new Error('服务器未返回收藏列表')
+  if (result.Items.some(row => dict(dict(row).UserData).IsFavorite === false))
+    throw new Error('服务器没有按收藏条件筛选歌曲')
+  const tracks = result.Items.map(row => toTrack(cfg, cfg.token!, platform, row)).filter((t): t is LibTrack => !!t)
+  const end = offset + result.Items.length
+  const total = typeof result.TotalRecordCount === 'number' ? result.TotalRecordCount : undefined
+  if (tracks.length !== result.Items.length || (!tracks.length && (total ?? 0) > offset)) throw new Error('服务器收藏列表不完整，请刷新')
+  const more = total === undefined ? result.Items.length === 200 : end < total
+  return { tracks, total, next: more ? end : undefined }
+}
+
+export async function embySetFavorite(cfg: ServerConfig, id: string, liked: boolean) {
+  let session = await ensureToken(cfg)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const url = cfg.baseUrl + '/Users/' + encodeURIComponent(session.userId) + '/FavoriteItems/' + encodeURIComponent(id)
+    const r = await req(url, {
+      method: liked ? 'POST' : 'DELETE', timeout: 12000,
+      headers: { 'X-Emby-Token': session.token, 'X-Emby-Authorization': AUTH_HEAD + ', Token="' + session.token + '"' },
+      sessionFetch: (input, init) => fetch(input, {...init, redirect: 'error'})
+    })
+    if (!attempt && (r.status === 401 || r.status === 403)) {
+      session = await login(cfg, session.token)
+      continue
+    }
+    if (r.status < 200 || r.status >= 300 || (r.status !== 204 && dict(r.json).IsFavorite !== liked)) {
+      throw new Error('服务器未确认收藏状态，请刷新后重试')
+    }
+    return
+  }
+}
+
 export async function embySearch(
   cfg: ServerConfig,
   platform: PlatformId,

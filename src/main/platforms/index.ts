@@ -1,11 +1,15 @@
 import { app, BrowserWindow, ipcMain, safeStorage } from 'electron'
+import { createHash } from 'node:crypto'
 import { setupQishui, hasQishuiAccount, qishui } from './api/qishui'
+import { qqFavoritesClient } from './api/qqFavorites'
+import { kugouFavoritesClient } from './api/kugouFavorites'
 import { DEF_BY_ID, PLATFORM_DEFS } from './defs'
 import { PlatformVault } from './vault'
 import { ApiSessions } from './api/sessions'
 import { LYRIC_PLATFORMS, QR_PLATFORMS, forget, initApi, lyric, profileOf, qrPoll, qrStart } from './api'
 import {
   LIBRARY_PLATFORMS,
+  netFavorites, netSetFavorite,
   albumMeta as libAlbumMeta,
   albumTracks as libAlbumTracks,
   playlistMeta as libPlaylistMeta,
@@ -16,6 +20,8 @@ import {
 } from './api/library'
 import { cancelLogin, clearSession, partitionOf, probeLinked, sessionOf, webLogin } from './web'
 import { AppleMusicWindow } from './appleWindow'
+import { SpotifyPlayer } from './spotifyPlayer'
+import type { PlayerRect, SpotifyPage } from '../../shared/spotify'
 import { searchOnlineLyric, type OnlineLyricHit, type OnlineLyricResult } from '../lyrics/online'
 import { usableOnlineLyric } from '../../shared/lyricParse'
 import { readOwnLyric } from '../lyrics/sibling'
@@ -32,7 +38,7 @@ import {
   saveServer,
   viewOf
 } from './api/servers'
-import { isServerPlatform, shLyrics, shTest } from './api/selfhosted'
+import { isServerPlatform, shFavorites, shPersonalPlaylists, shSetFavorite, shLyrics, shTest } from './api/selfhosted'
 import { observeAudio } from './audioProbe'
 import type { PlatformId, PlatformView } from './types'
 
@@ -139,6 +145,7 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
 
   const views = (): PlatformView[] =>
     PLATFORM_DEFS.map((d) => {
+      const scope = (...values: string[]) => createHash('sha256').update(JSON.stringify([d.id, ...values])).digest('hex')
       // 旧版汽水网页占位账号不能代表扫码会话。
       const link = d.id === 'qishui' && !hasQishuiAccount(sessions) ? undefined : vault.get(d.id)
       /* 自建服务器没有 cookie，会话／地址／账号密码存在 servers.ts 里 */
@@ -150,6 +157,7 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
           color: d.color,
           mark: d.mark,
           linked: Boolean(srv),
+          favoriteScope: srv ? scope(srv.baseUrl, srv.username) : undefined,
           account: srv ? srv.username || '已配置' : '',
           detail: srv ? `${hostOf(srv.baseUrl)}${srv.checkedAt ? ' · 已验证' : ' · 未验证'}` : '',
           verified: Boolean(srv?.checkedAt),
@@ -165,6 +173,7 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
         color: d.color,
         mark: d.mark,
         linked: Boolean(link),
+        favoriteScope: link ? scope(link.account, String(link.since)) : undefined,
         verified: d.id === 'apple' ? appleVerified && Boolean(link) : Boolean(link) && !placeholder,
         account: link?.account ?? '',
         detail: link?.detail ?? '',
@@ -182,6 +191,32 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
   }
 
   ipcMain.handle('platforms:list', () => OK(views()))
+
+  const spotify = new SpotifyPlayer(partitionOf('spotify'))
+  app.once('before-quit', spotify.close)
+  const mainSender = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => {
+    const win = getWin()
+    return win && !win.isDestroyed() && event.sender === win.webContents && event.senderFrame &&
+      event.senderFrame === event.sender.mainFrame ? win : null
+  }
+  ipcMain.handle('platforms:spotify', async (event, action: string, page: SpotifyPage, query?: string, current?: boolean) => {
+    const win = mainSender(event)
+    if (!win) return FAIL('无法打开 Spotify')
+    try {
+      switch (action) {
+        case 'prepare': await spotify.prepare(win); break
+        case 'load': case 'reload': await spotify.load(win, page, query, action === 'reload'); break
+        case 'browser': await spotify.browser(page, query, current === true); break
+        case 'close': spotify.close(); break
+        default: return FAIL('不支持的 Spotify 操作')
+      }
+      return OK(true)
+    } catch { return FAIL('无法加载 Spotify 官方播放器，请检查网络或改用浏览器。') }
+  })
+  ipcMain.on('platforms:spotify-bounds', (event, bounds: PlayerRect | null) => {
+    const win = mainSender(event)
+    if (win) spotify.bounds(win, bounds)
+  })
 
   // The official web player renders the account after page load. A record from a
   // previous run is not proof that the current Apple Music session is signed in.
@@ -227,7 +262,7 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
         return OK({ linked: false, reason: r.reason, message: why })
       }
       if (QR_PLATFORMS.includes(id)) forget(id)
-      const link = vault.set(id, { account: r.account, detail: r.detail, avatar: r.avatar })
+      const link = vault.set(id, { account: r.account, detail: r.detail, avatar: r.avatar }, true)
       broadcast()
       return OK({ linked: true, account: link.account, detail: link.detail ?? '', since: link.since })
     } catch (e) {
@@ -260,7 +295,7 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
           account: st.account || '已登录',
           detail: st.detail || '',
           avatar: st.avatar
-        })
+        }, true)
         broadcast()
         return OK({ state: st.state, message: st.message, link })
       }
@@ -322,6 +357,7 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
         apple.close()
       }
       cancelLogin(id)
+      if (id === 'spotify') spotify.close()
       if (isServerPlatform(id)) clearServer(id)
       if (id === 'qishui') await qishui().logout()
       if (LYRIC_PLATFORMS.includes(id)) forget(id)
@@ -524,6 +560,85 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
    * ------------------------------------------------------------------ */
   const libErr = (e: unknown, fallback: string): Reply<never> =>
     FAIL(e instanceof Error ? e.message : fallback, -2)
+
+  ipcMain.handle('platforms:favorite-playlists', async (event) => {
+    if (!mainSender(event)) return FAIL('请求无效')
+    const before = getServer('audiostation')
+    if (!before) return FAIL('请先登录群晖')
+    try {
+      const rows = await shPersonalPlaylists()
+      const after = getServer('audiostation')
+      if (!after || !sameAccount(before,after)) return FAIL('群晖账号已变更')
+      return OK(rows)
+    } catch (e) { return libErr(e,'无法读取群晖歌单') }
+  })
+  const qqLikes = () => {
+    const account = vault.get('qq')
+    if (!account) throw new Error('请先登录 QQ 音乐')
+    const session = sessionOf('qq')
+    return qqFavoritesClient((url,init) => session.fetch(url,{...init,credentials:'include',redirect:'error'}),
+      () => vault.get('qq') === account)
+  }
+  const kgLikes = () => {
+    const cookie = sessions.get('kugou')
+    const account = vault.get('kugou')
+    if (!account || !cookie) throw new Error('同步酷狗喜欢需要使用酷狗扫码登录')
+    return kugouFavoritesClient(cookie,() => vault.get('kugou') === account && sessions.get('kugou') === cookie)
+  }
+  const changing = new Set<string>()
+  ipcMain.handle('platforms:set-favorite', async (event, id: PlatformId, trackId: string, liked: boolean, scope: string,
+    playlist?: string, metadata?: {title?:string;albumId?:string}) => {
+    if (!mainSender(event) || typeof trackId !== 'string' || !trackId.trim() || trackId.length > 512 ||
+        /[\u0000-\u001f]/.test(trackId) || ['.', '..'].includes(trackId) || typeof liked !== 'boolean' ||
+        !DEF_BY_ID.has(id) || !scope) return FAIL('无效的收藏操作')
+    const current = () => views().find(v => v.id === id)?.favoriteScope === scope
+    if (!current()) return FAIL('账号已切换，请刷新后再收藏')
+    const key = id === 'audiostation' || id === 'kugou' ? id : id + ':' + trackId
+    if (changing.has(key)) return FAIL('上一条收藏操作正在同步')
+    changing.add(key)
+    try {
+      if (id === 'qishui') await qishui().setFavorite(trackId, liked)
+      else if (id === 'qq') await qqLikes().set(trackId,liked)
+      else if (id === 'kugou') await kgLikes().set(trackId,liked,metadata)
+      else if (id === 'netease') {
+        const cookie = sessions.get(id)
+        await netSetFavorite(trackId, liked, cookie, cookie ? undefined : (url, init) =>
+          sessionOf(id).fetch(url, { ...init, credentials: 'include', redirect: 'error' }),
+          () => current() && cookie === sessions.get(id))
+      } else if (isServerPlatform(id)) await shSetFavorite(id, trackId, liked, playlist)
+      else return FAIL('请在该平台的官方播放器中管理喜欢的歌曲')
+      if (!current()) return FAIL('账号状态已变更，请重新读取收藏')
+      return OK({ id: trackId, liked })
+    } catch (error) { return libErr(error, '平台未确认同步，请刷新后重试') }
+    finally { changing.delete(key) }
+  })
+
+  ipcMain.handle('platforms:favorites', async (event, id: PlatformId, offset: number = 0, playlist?: string) => {
+    if (event.sender !== getWin()?.webContents || !event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
+        !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) return FAIL('收藏请求无效')
+    const account = vault.get(id)
+    const server = isServerPlatform(id) ? getServer(id) : undefined
+    try {
+      if (id === 'qishui') return OK(await qishui().favorites(offset))
+      if (id === 'qq') return OK(await qqLikes().list(offset))
+      if (id === 'kugou') return OK(await kgLikes().list(offset))
+      if (isServerPlatform(id)) {
+        const data = await shFavorites(id, offset, playlist)
+        const now = getServer(id)
+        if (!server || !now || server.baseUrl !== now.baseUrl || server.username !== now.username) return FAIL('服务器账号已切换')
+        return OK(data)
+      }
+      if (id === 'netease') {
+        const cookie = sessions.get(id)
+        const web = !cookie && account ? sessionOf(id) : null
+        const data = await netFavorites(cookie, web ? (url, init) =>
+          web.fetch(url, { ...init, credentials: 'include', redirect: 'error' }) : undefined, offset)
+        if (account !== vault.get(id) || sessions.get(id) !== cookie) return FAIL('网易云账号已切换')
+        return OK(data)
+      }
+      return FAIL('当前音源可在官方播放器中查看收藏，或关联已有歌单')
+    } catch (e) { return libErr(e, '无法读取平台收藏') }
+  })
 
   ipcMain.handle('platforms:lib-search', async (_e, id: PlatformId, kw: string) => {
     if (!LIBRARY_PLATFORMS.includes(id)) return FAIL('这个平台的曲库接口还没接')

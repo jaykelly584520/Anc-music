@@ -2,7 +2,7 @@
  * 各来源的官方图标（v2.10.196）
  *
  * 图标口径（都是各家的官方标识，不是自己画的字母）：
- *  - 飞牛 / Apple Music / 网易云 / 酷狗 / QQ音乐 / 波点 / 汽水 / Spotify / YT Music / Emby / Audio Station(DS audio)
+ *  - 飞牛 / Apple Music / 网易云 / 酷狗 / QQ音乐 / 汽水 / Spotify / Emby / Audio Station(DS audio)
  *      → 各自 App Store 官方应用图标（512×512 源，落到 128×128 跟着界面走）
  *  - Navidrome → 项目仓库里的官方 logo（resources/logo-192x192.png）
  *  - Subsonic  → 官网的潜艇 logo（512×406，裁成方形）
@@ -14,8 +14,6 @@ import appleIcon from '../../assets/brands/apple.png'
 import neteaseIcon from '../../assets/brands/netease.png'
 import kugouIcon from '../../assets/brands/kugou.png'
 import qqIcon from '../../assets/brands/qq.png'
-import bodianIcon from '../../assets/brands/bodian.png'
-import ytmusicIcon from '../../assets/brands/ytmusic.png'
 import spotifyIcon from '../../assets/brands/spotify.png'
 import qishuiIcon from '../../assets/brands/qishui.png'
 import navidromeIcon from '../../assets/brands/navidrome.png'
@@ -30,8 +28,6 @@ export const BRAND_ICON: Record<string, string> = {
   netease: neteaseIcon,
   kugou: kugouIcon,
   qq: qqIcon,
-  bodian: bodianIcon,
-  ytmusic: ytmusicIcon,
   spotify: spotifyIcon,
   qishui: qishuiIcon,
   navidrome: navidromeIcon,

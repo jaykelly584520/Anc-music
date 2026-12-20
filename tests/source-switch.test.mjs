@@ -88,11 +88,11 @@ test('飞牛旧分页在切源后不继续，即使用户立即切回也不会�
 test('可选音源与主进程曲库、自建服务器和网页平台清单一致', () => {
   const all = Object.keys(sourceMode)
   assert.deepEqual(all.sort(), ['fnos', ...DEF_BY_ID.keys()].sort())
-  assert.deepEqual(all.filter(canSwitchSource), ['fnos', ...LIBRARY_PLATFORMS].sort())
+  assert.deepEqual(all.filter(canSwitchSource), ['fnos', 'spotify', ...LIBRARY_PLATFORMS].sort())
   assert.deepEqual(all.filter(id => sourceMode[id] === 'server'), [...SERVER_PLATFORMS].sort())
   assert.deepEqual([...SELF_HOSTED].sort(), [...SERVER_PLATFORMS].sort())
-  assert.deepEqual(all.filter(id => sourceMode[id] === 'web'), ['spotify', 'ytmusic'])
-  for (const id of ['fnos', ...LIBRARY_PLATFORMS]) {
+  assert.deepEqual(all.filter(id => sourceMode[id] === 'official'), ['spotify'])
+  for (const id of ['fnos', 'spotify', ...LIBRARY_PLATFORMS]) {
     setSource(id)
     assert.equal(saved.get(storageKey), id)
     assert.equal(loadSource(), id)
@@ -100,8 +100,8 @@ test('可选音源与主进程曲库、自建服务器和网页平台清单一�
   }
 })
 
-test('网页音源及未知键不能覆盖当前音源，启动时清理旧值并回退飞牛', () => {
-  for (const id of ['spotify', 'ytmusic', 'soda', 'unknown', '__proto__', 'constructor']) {
+test('已移除音源及未知键不能覆盖当前音源，启动时清理旧值并回退飞牛', () => {
+  for (const id of ['ytmusic', 'bodian', 'soda', 'unknown', '__proto__', 'constructor']) {
     setSource('qq')
     setSource(id)
     assert.equal(getSource(), 'qq')
@@ -175,6 +175,7 @@ test('非飞牛音源不读取飞牛专属数据，也不能写入歌单、收�
     setSource(id)
     assert.equal(canEditNas(), false)
     assert.equal(canEditNas('nas-song'), false)
+    window.fn.platforms.favorites = async (source,offset) => { assert.equal(source,id); assert.equal(offset,0); return ok({ tracks:[] }) }
     for (const read of [api.favorites, api.artists, api.history]) assert.deepEqual((await read()).list, [])
     await assert.rejects(api.favoriteAdd('nas-song'), /飞牛曲库/)
     await assert.rejects(api.favoriteRemove('nas-song'), /飞牛曲库/)

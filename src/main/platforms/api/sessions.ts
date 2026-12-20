@@ -7,7 +7,7 @@ import { writeAtomic } from '../../writeAtomic'
  * 平台凭据仓库（v2.10.134）
  *
  * Folia 的做法：网易的 cookie 由 @neteasecloudmusicapienhanced/api 自己落盘，
- * QQ / 酷狗 / 波点 / 汽水各有一个 safeStorage 加密的 session 仓库。
+ * QQ / 酷狗 / 汽水各有一个 safeStorage 加密的 session 仓库。
  * 这里做同一件事：把所有平台的 cookie 串放进一个 safeStorage 加密的文件，
  * 明文永不落盘。键名约定：`<platformId>` = cookie 串，`kugou:device` = 设备 mid。
  */

@@ -130,7 +130,7 @@ const { platformLibrary } = await import('../src/renderer/src/platformLibrary.ts
 hooks.deregister()
 const state = usePlayer.getState
 const song = guid => ({ guid, title: guid, duration: 184000 })
-const remote = id => ({ ...song('pl:netease:track:' + id), sourcePlatform: 'netease' })
+const remote = id => ({ ...song('pl:netease:t:' + id), sourcePlatform: 'netease' })
 const local = id => ({ ...song('local:' + id), localPath: 'E:/music/' + id + '.wav' })
 const resolved = { url: 'https://media.invalid/test.mp3', spec: { format: 'mp3' } }
 const reset = () => {
@@ -567,7 +567,7 @@ test('切源清空音乐和续播记录，重复选择当前音源和无效请�
     showLyrics:true, showQueue:true, infoTrack:old, ctx:{track:old,index:0,list:[old]}, immersive:'window'})
   assert.ok(storage.has('anc:last-session'))
   state().setSource('fnos')
-  state().setSource('spotify')
+  state().setSource('ytmusic')
   state().setSource('qishui',{source:'apple'})
   assert.equal(state().playing,true)
   assert.equal(state().index,0)
@@ -660,7 +660,11 @@ test('未登录 NAS 也能恢复本地和独立平台，避免打开未授权 NA
   saved(song('nas'))
   state().restoreLastSession(false)
   assert.equal(state().queue.length,0)
+  saved(remote('b'))
+  state().restoreLastSession(false)
+  assert.equal(state().queue.length,0, '旧音源不能给当前曲库恢复队列')
   for (const current of [local('a'),remote('b')]) {
+    state().setSource('netease')
     saved(current)
     state().restoreLastSession(false)
     await flush()
@@ -673,6 +677,7 @@ test('未登录 NAS 也能恢复本地和独立平台，避免打开未授权 NA
     usePlayer.setState({queue:[],index:-1,playOrder:[]})
     await state().logout()
   }
+  state().setSource('fnos')
 })
 
 test('连续三首解码失败停止重试，换队列后旧的自动跳歌不会抢先', async () => {

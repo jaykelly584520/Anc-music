@@ -20,7 +20,11 @@ import Recent from './pages/Recent'
 import Search from './pages/Search'
 import Settings from './pages/Settings'
 import Songs from './pages/Songs'
-import { api, canEditNas, resetLibraryCache } from './api'
+import { resetLibraryCache } from './api'
+import { changeHeart, syncFavorites, updateFavoriteAccounts, useAccountVersion } from './favoriteActions'
+import AppleHeartDialog from './components/AppleHeartDialog'
+import Favorites from './pages/Favorites'
+import SpotifyPlayer, { spotifyRoute } from './pages/SpotifyPlayer'
 import { useClickOutside } from './hooks/useClickOutside'
 import { overlayDepth, useOverlayLayer } from './hooks/overlayStack'
 import { usePlayer } from './store'
@@ -34,19 +38,7 @@ import { useOnlineUpdates } from './updates'
 function toggleFavoriteCurrent(): void {
   const st = usePlayer.getState()
   const track = st.index >= 0 ? st.queue[st.index] : undefined
-  if (!track || !canEditNas(track.guid)) return
-  const fav = track.isFavorite === true
-  void (async () => {
-    try {
-      if (fav) await api.favoriteRemove(track.guid)
-      else await api.favoriteAdd(track.guid)
-      usePlayer.setState((s) => ({
-        queue: s.queue.map((t) => (t.guid === track.guid ? { ...t, isFavorite: !fav } : t))
-      }))
-    } catch {
-      /* 忽略 */
-    }
-  })()
+  if (track) changeHeart(track)
 }
 
 /**
@@ -102,9 +94,9 @@ function renderPage(route: Route): React.JSX.Element {
     case 'home':
       return <Home />
     case 'songs':
-      return <Songs title="歌曲" mode="all" />
+      return <Songs title="歌曲" />
     case 'favorites':
-      return <Songs title="喜欢的歌曲" mode="favorites" desc="你收藏的曲目" />
+      return <Favorites />
     case 'recent-added':
       return <Recent mode="added" />
     case 'recent-played':
@@ -140,6 +132,16 @@ export default function App(): React.JSX.Element {
   const authed = usePlayer((s) => s.authed)
   const source = usePlayer((s) => s.source)
   const route = usePlayer((s) => s.route)
+  const favoriteVersion = useAccountVersion()
+  const nasRev = usePlayer(s => s.nasRev)
+  useEffect(() => {
+    if (!ready) return
+    const refresh = () => { void syncFavorites(source).catch(() => {}) }
+    refresh()
+    window.addEventListener('focus',refresh)
+    const timer = window.setInterval(() => { if (!document.hidden) refresh() }, 180000)
+    return () => { window.removeEventListener('focus',refresh); window.clearInterval(timer) }
+  }, [source, authed, ready, favoriteVersion, nasRev])
   const previousSource = useRef(source)
   const [switched, setSwitched] = useState(false)
   useEffect(() => {
@@ -189,7 +191,10 @@ export default function App(): React.JSX.Element {
     return () => mq.removeEventListener('change', apply)
   }, [theme])
 
-  useEffect(() => window.fn.platforms.onChanged(resetLibraryCache), [])
+  useEffect(() => {
+    void updateFavoriteAccounts()
+    return window.fn.platforms.onChanged(() => { resetLibraryCache(); void updateFavoriteAccounts() })
+  }, [])
 
   // 本地和平台歌曲不依赖飞牛登录。未登录时不主动取流飞牛曲目。
   useEffect(() => {
@@ -335,7 +340,10 @@ export default function App(): React.JSX.Element {
         <div className="content">
           <div className="content-scroll" key={(route.name === 'settings' ? '' : source) + JSON.stringify(route)}>
             {/* v2.10.137：曲库来源切到某个平台时，不需要飞牛登录也能浏览该平台的歌 */}
-            {authed || route.name === 'settings' || route.name === 'local' || source !== 'fnos' ? renderPage(route) : <NoLibrary />}
+            {source === 'spotify' && spotifyRoute(route)
+              ? <SpotifyPlayer route={route} blocked={!!(showQueue || showLyrics || immersive)} />
+              : authed || route.name === 'favorites' || route.name === 'settings' || route.name === 'local' || source !== 'fnos'
+                ? renderPage(route) : <NoLibrary />}
           </div>
         </div>
       </div>
@@ -345,6 +353,7 @@ export default function App(): React.JSX.Element {
       {showLyrics && <NowPlaying />}
       {immersive && <Immersive />}
       <TrackContextMenu />
+      <AppleHeartDialog />
       <TrackInfoDialog />
       {/* 播放队列打开时：点击面板以外任意区域关闭 */}
       {showQueue && (

@@ -1,7 +1,7 @@
 import type { Album, Artist, Paged, Playlist, Track, User } from './types'
 import { getSource, sourceRevision } from './source'
 import { appleRegion } from './applePlayback'
-import { parseGuid, platformArtist, platformLibrary, type PlatformSource } from './platformLibrary'
+import { parseGuid, platformArtist, platformLibrary, toTrack, type PlatformSource } from './platformLibrary'
 
 export class ApiError extends Error {
   code: number
@@ -293,9 +293,24 @@ export const api = {
     return unwrap<Playlist>(await call('/search/playlist', { q, page: 1, size: 15 }, { timeout: SEARCH_TIMEOUT }))
   },
 
-  favorites: async () => {
-    if (getSource() !== 'fnos') return emptyPage<Track>()
-    return live(unwrap<Track>(await call('/favorite-track/list', { page: 1, size: 300 })))
+  favorites: async (offset = 0, playlist?: string): Promise<Paged<Track> & { next?: number; note?: string }> => {
+    const source = getSource()
+    const rev = sourceRevision()
+    if (source !== 'fnos') {
+      const result = await window.fn.platforms.favorites(source, offset, playlist)
+      if (rev !== sourceRevision()) throw new Error('音源已切换，收藏已停止加载')
+      if (!result?.ok) throw new Error(result?.msg || '未能读取账号收藏')
+      const data = result.data as { tracks: Parameters<typeof toTrack>[0][]; total?: number; next?: number; note?: string }
+      if (!Array.isArray(data?.tracks) || data.tracks.some(row => row?.platform !== source || !row.id)) {
+        throw new Error('收藏来源无效，请刷新')
+      }
+      return { list: data.tracks.map(toTrack), total: data.total ?? data.tracks.length, next: data.next, note: data.note }
+    }
+    const raw = unwrap<Track>(await call('/favorite-track/list', { page: Math.floor(offset / 300) + 1, size: 300 }))
+    if (rev !== sourceRevision()) throw new Error('音源已切换，收藏已停止加载')
+    const page = live(raw)
+    return { ...page, list: page.list.map(track => ({ ...track, isFavorite: true })),
+      next: raw.list.length && offset + raw.list.length < raw.total ? offset + 300 : undefined }
   },
   /** 实测验证：POST /favorite-track/create { trackGUID } */
   favoriteAdd: async (trackGUID: string) =>

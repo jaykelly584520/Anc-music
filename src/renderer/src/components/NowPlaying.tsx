@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { api, canEditNas } from '../api'
+import HeartButton from './HeartButton'
 import { delegatesApple, useAppleMode } from '../applePlayback'
 import { TrackCredits } from './TrackCredits'
 import LyricsView from './LyricsView'
@@ -15,7 +15,6 @@ import Slider from './Slider'
 import PlayModeButton from './PlayModeButton'
 import {
   IconBack,
-  IconHeart,
   IconMaximize,
   IconMinimize,
   IconMore,
@@ -109,8 +108,6 @@ export default function NowPlaying(): React.JSX.Element {
   }, [])
 
   const track = index >= 0 ? queue[index] : undefined
-  const isNas = usePlayer((s) => s.source === 'fnos')
-  const nasTrack = isNas && track && !track.localPath && !track.sourcePlatform && canEditNas(track.guid)
 
   const cover = track ? recordCover(track) : null
   const [appleMode] = useAppleMode()
@@ -144,20 +141,6 @@ export default function NowPlaying(): React.JSX.Element {
       const c = recordCover(t2)
       seen.add(queueIndex)
       cfSlots.push({ index: queueIndex, o, cover: c, title: t2.title })
-    }
-  }
-  // 收藏（与右键菜单同一套接口）
-  const toggleFav = async (): Promise<void> => {
-    if (!track || !nasTrack || !canEditNas(track.guid)) return
-    const isFav = track.isFavorite === true
-    try {
-      if (isFav) await api.favoriteRemove(track.guid)
-      else await api.favoriteAdd(track.guid)
-      usePlayer.setState((s) => ({
-        queue: s.queue.map((t) => (t.guid === track.guid ? { ...t, isFavorite: !isFav } : t))
-      }))
-    } catch {
-      /* 忽略 */
     }
   }
 
@@ -239,14 +222,8 @@ export default function NowPlaying(): React.JSX.Element {
               <SongTitle title={track?.title ?? '未在播放'} />
               {track && (
                 <div className="np-title-actions">
-                  {nasTrack && (
-                    <button
-                      className={`np-taction${track.isFavorite ? ' fav' : ''}`}
-                      title={track.isFavorite ? '取消收藏' : '收藏'}
-                      onClick={() => void toggleFav()}
-                    >
-                      <IconHeart size={18} />
-                    </button>
+                  {track && (
+                    <HeartButton track={track} size={18} className="np-taction" />
                   )}
                   <button
                     className="np-taction"

@@ -1,0 +1,18 @@
+.likes-page .page-head, .likes-tools, .likes-tabs, .likes-bind, .likes-notice {
+  display:flex; align-items:center; flex-wrap:wrap; gap:10px;
+}
+.likes-page .page-head,.likes-tools { justify-content:space-between }
+.likes-tools { border-bottom:1px solid color-mix(in srgb,currentColor 10%,transparent); margin:4px 0 12px; padding-bottom:12px }
+.likes-tabs { gap:4px }
+.likes-filter { display:flex; align-items:center; flex-wrap:wrap; gap:10px; max-width:100% }
+.likes-tabs button { color:var(--text-2); border:0; background:transparent; padding:7px 13px; border-radius:9px; font-size:var(--ui-body); cursor:pointer }
+.likes-tabs button:hover { background:color-mix(in srgb,currentColor 8%,transparent) }
+.likes-tabs button[aria-pressed=true] { background:var(--accent-soft); color:var(--tint); font-weight:650 }
+.likes-page input,.likes-page select { padding:8px 12px; background:var(--surface); border:1px solid color-mix(in srgb,currentColor 14%,transparent); color:inherit; border-radius:9px; font-size:var(--ui-body); max-width:100% }
+.likes-bind input,.likes-bind select { flex:1 1 225px; max-width:420px }
+.likes-help { color:var(--text-2); line-height:1.6; font-size:var(--ui-small); margin-bottom:17px }
+.likes-bind { margin:12px 0 }
+.likes-notice { color:var(--tint); background:var(--accent-soft); padding:12px 15px; border-radius:10px; font-size:var(--ui-body); margin:10px 0 }
+.likes-empty { display:flex; flex-direction:column; gap:15px; align-items:center; padding:66px 18px; color:var(--text-2); font-size:var(--ui-body) }
+.likes-empty svg { color:var(--tint) }
+.likes-more { display:flex; margin:18px auto }

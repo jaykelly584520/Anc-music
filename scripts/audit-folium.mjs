@@ -35,7 +35,6 @@ const cases = {
 const descriptions={
   fnmusic:'飞牛曲库、搜索、歌词、格式和播放。支持收藏及歌单操作。',
   appleMusic:'Apple Music 榜单、搜索、专辑、官方试听。网页会话与整曲播放权限分开。',
-  bodian:'波点的目录与试听。以实际返回为准。',
   qq:'QQ 音乐目录、歌词、网页登录及音频。实际可播范围取决于返回的授权。',
   kugou:'酷狗目录、歌词、登录及授权音频。',
   lxmusic:'未引入自定义脚本音源。',

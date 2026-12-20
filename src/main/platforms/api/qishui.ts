@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { connectFoliumQishui } from './foliumQishui'
 import type { FoliumSong, FoliumCollection, Seal } from './foliumQishui'
 import type { ApiSessions } from './sessions'
-import type { LibHome, LibPlaylist, LibSearch, LibStream, LibTrack } from './library'
+import type { FavoriteResult, LibHome, LibPlaylist, LibSearch, LibStream, LibTrack } from './library'
 import type { LyricLine, LyricResult, QrStart, QrState } from './types'
 import { parseKrc, parseLrc } from './lyric'
 
@@ -114,6 +114,8 @@ export function makeSodaLibrary(bridge: ReturnType<typeof connectFoliumQishui>) 
   let loggedIn = bridge.hasAccount()
   let generation = 0
   let homeJob: Promise<LibHome> | undefined
+  let favoriteJob: { offset: number; promise: Promise<FavoriteResult> } | undefined
+  let likedIndex: { ids: string[]; whole: boolean } | undefined
   let login: { token: string; key: string; expires: number } | undefined
   let revision = 0
   function resetAccount(on: boolean): void {
@@ -121,6 +123,8 @@ export function makeSodaLibrary(bridge: ReturnType<typeof connectFoliumQishui>) 
     loggedIn = on
     known.clear()
     homeJob = undefined
+    favoriteJob = undefined
+    likedIndex = undefined
   }
   async function profile() {
     const user = await read(auth.getLoginStatus())
@@ -202,6 +206,99 @@ export function makeSodaLibrary(bridge: ReturnType<typeof connectFoliumQishui>) 
     }
     return homeJob
   }
+  // 汽水自己的红心歌单是账号相关的 type 1。不能按标题猜测，也不能取最近播放。
+  async function loadFavorites(offset: number): Promise<FavoriteResult> {
+    if (!loggedIn) throw new Error('请先在「音源与账号」登录汽水音乐')
+    const mine = generation
+    const guard = () => {
+      if (mine !== generation || !loggedIn) throw new Error('汽水账号已切换，请刷新')
+    }
+    const library = caps['library@1']
+    if (!offset) {
+      likedIndex = undefined
+      try {
+        const personal = await collectSodaPages(cursor => {
+          guard()
+          return library.getUserPlaylists('', 100, cursor)
+        })
+        guard()
+        const liked = personal.find(p => p.isLiked === true && validId(p.id))
+        if (liked) {
+          const songs = await collectSodaPages(cursor => {
+            guard()
+            return catalog.getPlaylistTracks(liked.id, 100, cursor, liked)
+          })
+          guard()
+          const tracks = songs.map(sodaTrack)
+          // 普通歌单接口偶尔返回空列表，须用专门的红心接口复核。
+          if (tracks.length && (!liked.trackCount || tracks.length >= liked.trackCount)) {
+            return { tracks, total: tracks.length }
+          }
+        }
+      } catch {
+        guard()
+      }
+      const result = await read(library.getLikedSongIds(''))
+      guard()
+      likedIndex = { ids: Array.from(new Set(result.ids.map(requireId))), whole: result.whole }
+    }
+    const snapshot = likedIndex
+    if (!snapshot || offset > snapshot.ids.length) throw new Error('收藏已更新，请刷新')
+    // 只在站方未给完整歌单时逐页补详情，限制并发，按红心顺序还原。
+    const ids = snapshot.ids.slice(offset, offset + 36)
+    const rows: (LibTrack | undefined)[] = []
+    let cursor = 0
+    await Promise.all(Array.from({length: Math.min(3, ids.length)}, async () => {
+      while (cursor < ids.length) {
+        guard()
+        if (snapshot !== likedIndex) throw new Error('收藏已更新，请刷新')
+        const i = cursor++
+        try {
+          const row = await caps['songs@1'].getSong(ids[i])
+          if (row?.id === ids[i]) rows[i] = sodaTrack(row)
+        } catch { /* 已下架的歌曲不阻塞同页的其他歌曲 */ }
+      }
+    }))
+    guard()
+    if (snapshot !== likedIndex) throw new Error('收藏已更新，请刷新')
+    const tracks = rows.filter((t): t is LibTrack => !!t)
+    const end = offset + ids.length
+    const partial = !snapshot.whole || tracks.length !== ids.length
+    if (!tracks.length && !offset && end === snapshot.ids.length && partial) {
+      throw new Error('汽水未返回完整的收藏详情，请刷新或验证账号')
+    }
+    return { tracks, total: snapshot.ids.length, next: end < snapshot.ids.length ? end : undefined,
+      note: partial ? '汽水只返回了部分收藏，部分歌曲可能已下架或暂时不可用。' : undefined }
+  }
+  function favorites(offset = 0): Promise<FavoriteResult> {
+    if (favoriteJob?.offset === offset) return favoriteJob.promise
+    const promise = loadFavorites(offset).finally(() => {
+      if (favoriteJob?.promise === promise) favoriteJob = undefined
+    })
+    favoriteJob = { offset, promise }
+    return promise
+  }
+  async function setFavorite(id: string, liked: boolean): Promise<void> {
+    if (!loggedIn) throw new Error('请先在「音源与账号」登录汽水音乐')
+    if (typeof liked !== 'boolean') throw new Error('无效的收藏状态')
+    const mine = generation
+    // false 是取消红心。不要调用 dislike_song，后者会改变推荐偏好。
+    await read(caps['mutations@1'].likeSong(requireId(id), liked))
+    if (mine !== generation) throw new Error('汽水账号已切换，请刷新')
+    homeJob = undefined
+    favoriteJob = undefined
+    likedIndex = undefined
+    known.clear()
+    // 写入仅一次。只读复核真正的红心集合，允许平台有很短的索引延迟。
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt) await new Promise(resolve => setTimeout(resolve,450))
+      if (mine !== generation) throw new Error('汽水账号已切换，请刷新')
+      const result = await read(caps['library@1'].getLikedSongIds(''))
+      if (mine !== generation) throw new Error('汽水账号已切换，请刷新')
+      if (liked ? result.ids.includes(id) : result.whole && !result.ids.includes(id)) return
+    }
+    throw new Error('汽水音乐暂未确认红心状态，请刷新收藏核对')
+  }
   async function find(q: string): Promise<LibSearch> {
     const text = q.trim().slice(0, 180)
     if (!text) return { tracks: [], playlists: [], albums: [] }
@@ -279,7 +376,7 @@ export function makeSodaLibrary(bridge: ReturnType<typeof connectFoliumQishui>) 
         ? { clipStartMs: clip } : {}) }
   }
   return {
-    home, search: find, playlistMeta, playlistTracks, artist, stream, lyrics, qrStart, qrPoll,
+    home, favorites, setFavorite, search: find, playlistMeta, playlistTracks, artist, stream, lyrics, qrStart, qrPoll,
     cancel, logout, profile, hasAccount: () => loggedIn,
     song: async (id: string) => {
       const row = await read(caps['songs@1'].getSong(requireId(id)))

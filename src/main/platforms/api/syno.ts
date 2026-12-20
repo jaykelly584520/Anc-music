@@ -332,6 +332,86 @@ export async function synoAlbumMeta(
   }
 }
 
+const playlistApi = 'SYNO.AudioStation.Playlist'
+const playlistPath = '/webapi/AudioStation/playlist.cgi'
+const personalId = /^playlist_personal_normal\/[0-9]{1,18}$/
+
+/** 只允许用户明确选中的普通个人歌单。共享、智能、系统歌单不能作写入目标。 */
+export async function synoPersonalPlaylists(cfg: ServerConfig) {
+  const rows = new Map<string,string>()
+  for (let offset = 0; offset < 10000;) {
+    const page = await call(cfg,playlistPath,{api:playlistApi,version:2,method:'list',library:'personal',offset,limit:200})
+    if (!Array.isArray(page.playlists)) throw new Error('无法读取群晖个人歌单')
+    for (const item of page.playlists.map(dict)) {
+      const id = str(item.id)
+      if (personalId.test(id) && item.library === 'personal' && item.type === 'normal' &&
+          (!item.sharing_status || item.sharing_status === 'none')) rows.set(id,str(item.name) || '未命名歌单')
+    }
+    offset += page.playlists.length
+    if (!page.playlists.length || offset >= num(page.total)) break
+  }
+  return [...rows].map(([id,name]) => ({id,name}))
+}
+
+async function readPersonal(cfg: ServerConfig, pid: string) {
+  if (!personalId.test(pid) || !(await synoPersonalPlaylists(cfg)).some(p => p.id === pid)) {
+    throw new Error('请选择一张可编辑且未共享的群晖个人歌单')
+  }
+  const all: LibTrack[] = []
+  for (let offset = 0; offset < 100000;) {
+    const data = await call(cfg,playlistPath,{api:playlistApi,version:2,method:'getinfo',library:'personal',
+      id:pid,additional:'songs_song_tag,songs_song_audio',offset,limit:500})
+    const first = dict(arr(data.playlists)[0])
+    const items = first.songs ?? dict(first.additional).songs ?? data.songs
+    if (!Array.isArray(items) || first.id && first.id !== pid || first.library && first.library !== 'personal') {
+      throw new Error('群晖歌单已变化，请刷新')
+    }
+    for (const song of items) {
+      const t = toTrack(cfg,cfg.token || '', 'audiostation',song)
+      if (!t?.id || !/^music_(?:v_)?\d+$/.test(t.id)) throw new Error('群晖歌单中含有无法确认的曲目，已停止同步')
+      all.push(t)
+    }
+    offset += items.length
+    const count = num(first.total ?? first.song_count ?? data.total)
+    if (offset >= count) return all
+    if (!items.length) break
+  }
+  throw new Error('群晖未返回完整歌单，请刷新')
+}
+
+export async function synoFavorites(cfg: ServerConfig, pid: string) {
+  const tracks = await readPersonal(cfg,pid)
+  return {tracks,total:tracks.length}
+}
+
+export async function synoSetFavorite(cfg: ServerConfig, pid: string, id: string, liked: boolean) {
+  if (!/^music_(?:v_)?\d+$/.test(id)) throw new Error('群晖歌曲编号无效')
+  const before = (await readPersonal(cfg,pid)).map(t => t.id)
+  const index = before.indexOf(id)
+  if ((index !== -1) === liked) return
+  if (!liked) {
+    if (before.lastIndexOf(id) !== index) throw new Error('这首歌出现多次，请先在群晖整理重复项')
+    // 群晖按歌单中的位置移除。写之前再核对一次顺序，绝不整单覆盖或清空。
+    const check = await readPersonal(cfg,pid)
+    if (before.length !== check.length || check.some((t,i) => t.id !== before[i])) {
+      throw new Error('群晖歌单顺序已变化，请刷新后再操作')
+    }
+  }
+  const params = new URLSearchParams({api:playlistApi,version:'2',method:'updatesongs',id:pid,library:'personal',
+    offset:liked ? '-1' : String(index),limit:liked ? '0' : '1',songs:liked ? id : '',
+    _sid:cfg.token || await login(cfg)})
+  if (liked) params.set('skip_duplicate','true')
+  const res = await req(cfg.baseUrl + playlistPath, {method:'POST', body:params.toString(),
+    headers:{'Content-Type':'application/x-www-form-urlencoded'},
+    sessionFetch:(url,init) => fetch(url,{...init,redirect:'error'})})
+  if (res.status !== 200 || dict(res.json).success !== true) throw new Error('群晖未接受此更改，请检查个人歌单权限')
+  const after = (await readPersonal(cfg,pid)).map(t => t.id)
+  const expected = liked ? [...before,id] : before.filter(t => t !== id)
+  if (after.length !== expected.length || expected.some((t,i) => t !== after[i])) {
+    throw new Error('群晖歌单已发生变化，请刷新核对')
+  }
+}
+
 /** get 返回的曲子可能挂在 playlists[0].songs，也可能直接是 data.songs，两处都看 */
 async function playlistSongs(cfg: ServerConfig, sid: string, pid: string): Promise<{ name: string; songs: unknown[] }> {
   const data = await call(cfg, '/webapi/AudioStation/playlist.cgi', {

@@ -1,4 +1,4 @@
-import { spotifyProbe, ytmusicProbe, appleProbe } from './globalProfiles'
+import { spotifyProbe, appleProbe } from './globalProfiles'
 import type { Session } from 'electron'
 import { UA, type PlatformDef, type ProbeResult } from './types'
 
@@ -78,14 +78,14 @@ const kugouProbe = async (sess: Session): Promise<ProbeResult | null> => {
 
 // ---------------------------------------------------------------- QQ 音乐
 const qqProbe = async (sess: Session): Promise<ProbeResult | null> => {
+  try {
+    const { qqFavoritesClient } = await import('./api/qqFavorites')
+    const profile = await qqFavoritesClient((url,init) =>
+      sess.fetch(url,{...init,credentials:'include',redirect:'error'})).profile()
+    return {account:profile.name,detail:'QQ音乐 · 网页会话'}
+  } catch { /* 旧版网页账号仍可用个人页确认昵称 */ }
   const nick = await textOf(sess, 'https://y.qq.com/n/ryqq/profile', 'https://y.qq.com/')
   return nick ? { account: nick, detail: 'QQ音乐 · 网页会话' } : null
-}
-
-// ---------------------------------------------------------------- 波点（酷我体系）
-const bodianProbe = async (sess: Session): Promise<ProbeResult | null> => {
-  const nick = await textOf(sess, 'https://bodian.kuwo.cn/', 'https://bodian.kuwo.cn/')
-  return nick ? { account: nick, detail: '波点 · 网页会话' } : null
 }
 
 // ---------------------------------------------------------------- 自建服务器
@@ -148,20 +148,6 @@ export const PLATFORM_DEFS: PlatformDef[] = [
     probe: spotifyProbe
   },
   {
-    id: 'ytmusic',
-    name: 'YT Music',
-    color: '#F5194C',
-    mark: 'Y',
-    loginUrl:
-      'https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F&hl=zh-CN',
-    homeUrl: 'https://music.youtube.com/',
-    cookieNames: ['__Secure-3PSID', 'SID'],
-    cookieHosts: ['.youtube.com', '.google.com'],
-    windowTitle: '登录 YouTube Music',
-    methods: 'Google 账号',
-    probe: ytmusicProbe
-  },
-  {
     id: 'apple',
     name: 'Apple Music',
     color: '#FA2B56',
@@ -173,20 +159,6 @@ export const PLATFORM_DEFS: PlatformDef[] = [
     windowTitle: '登录 Apple Music',
     methods: 'Apple ID（含双重认证）',
     probe: appleProbe
-  },
-  {
-    id: 'bodian',
-    name: '波点',
-    color: '#1FBFA8',
-    mark: '波',
-    loginUrl: 'https://bodian.kuwo.cn/',
-    homeUrl: 'https://bodian.kuwo.cn/',
-    cookieNames: ['kw_token', 'p3'],
-    cookieHosts: ['.kuwo.cn'],
-    windowTitle: '登录 波点音乐',
-    clickText: '登录',
-    methods: '酷我账号（波点用酷我体系）',
-    probe: bodianProbe
   },
   {
     id: 'qishui',

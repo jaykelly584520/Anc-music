@@ -148,6 +148,19 @@ function toPlaylist(cfg: ServerConfig, platform: PlatformId, raw: unknown): LibP
 const songList = (node: Obj): unknown[] => arr(node.song)
 const albumList = (node: Obj): unknown[] => arr(node.album)
 
+export async function subsonicFavorites(cfg: ServerConfig, platform: PlatformId) {
+  const root = await call(cfg, 'getStarred2')
+  if (!root.starred2 || typeof root.starred2 !== 'object') throw new Error('服务器没有返回星标列表')
+  const songs = songList(dict(root.starred2))
+  const tracks = songs.map(row => toTrack(cfg, platform, row)).filter((t): t is LibTrack => !!t)
+  if (songs.length !== tracks.length) throw new Error('服务器返回的星标曲目无法读取')
+  return { tracks, total: songs.length }
+}
+
+export async function subsonicSetFavorite(cfg: ServerConfig, id: string, liked: boolean) {
+  await call(cfg, liked ? 'star' : 'unstar', {id})
+}
+
 /* 首页保留歌曲请求错误，专辑和歌单为可选项。 */
 
 export async function subsonicSearch(

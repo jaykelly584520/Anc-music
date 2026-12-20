@@ -27,3 +27,5 @@
 .remove-track button:hover { filter: brightness(1.12); }
 .remove-track button:focus-visible { outline: 2px solid #cfbeff; outline-offset: 2px; }
 .remove-track button:disabled { opacity: .6; }
+.apple-heart footer { flex-wrap:wrap }
+.apple-heart button.web-primary { color:#231d37; background:#d2c3ff; font-weight:600 }

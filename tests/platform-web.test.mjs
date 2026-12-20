@@ -43,7 +43,7 @@ test('第三方、伪域、过期、空凭据及孤立用户标识都不触发�
     assert.equal(await web.probeLinked({ ...base, probe: async () => { probes++; return { account: 'guest' } } }), null)
   }
   assert.equal(probes, 0)
-  for (const [id, name] of [['kugou', 'kg_mid'], ['kugou', 'kugou_mid'], ['bodian', 'userid'], ['qishui', 'passport_assist_user']]) {
+  for (const [id, name] of [['kugou', 'kg_mid'], ['kugou', 'kugou_mid'], ['qishui', 'passport_assist_user']]) {
     assert.ok(!DEF_BY_ID.get(id).cookieNames.includes(name))
   }
 })
@@ -59,7 +59,7 @@ test('汽水使用抖音扫码授权，保留听众官网，拒绝网页登录�
 
 test('公共作者昵称、未登录和无响应不能充当在线账号', async () => {
   const html = body => ({ fetch: async () => Response.json(body) })
-  for (const id of ['kugou', 'qq', 'bodian']) {
+  for (const id of ['kugou', 'qq']) {
     const { probe } = DEF_BY_ID.get(id)
     const currentUser = { prefs: { theme: 'dark' }, nick: 'A } B' }
     assert.equal(await probe(html({ artist: { nickname: 'artist' } })), null)

@@ -23,7 +23,7 @@ export type SessionFetch = (url: string, init: RequestInit) => Promise<Response>
 
 interface ReqInit {
   sessionFetch?: SessionFetch
-  method?: 'GET' | 'POST'
+  method?: 'GET' | 'POST' | 'DELETE'
   headers?: Record<string, string>
   body?: string
   cookie?: string

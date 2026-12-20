@@ -4,15 +4,6 @@ import { qishui } from './qishui'
 import { req, UA, type SessionFetch } from './http'
 import { searchCatalog as qqCatalog } from './qq'
 import {
-  bdAlbumMeta,
-  bdAlbumTracks,
-  bdHome,
-  bdPlaylistMeta,
-  bdPlaylistTracks,
-  bdSearch,
-  bdStream
-} from './bodian'
-import {
   isServerPlatform,
   shAlbumMeta,
   shAlbumTracks,
@@ -102,6 +93,13 @@ export interface LibSearch {
   tracks: LibTrack[]
   albums: LibAlbum[]
   playlists: LibPlaylist[]
+}
+
+export interface FavoriteResult {
+  tracks: LibTrack[]
+  total?: number
+  next?: number
+  note?: string
 }
 
 export interface LibHome {
@@ -338,6 +336,56 @@ async function netSongsByIds(ids: number[], included: LibTrack[] = []): Promise<
   return ids.map((id) => byId.get(String(id))).filter((t): t is LibTrack => Boolean(t))
 }
 
+/** 只用本人的登录会话读取红心，匿名推荐与普通歌单都不能代替红心。 */
+async function netLikes(cookie: string, sessionFetch?: SessionFetch) {
+  if (!cookie && !sessionFetch) throw new Error('请先登录网易云音乐')
+  const get = async (path: string) => {
+    const response = await req(NET_BASE + path, {
+      headers: NET_HEAD, cookie: netCookie(cookie),
+      sessionFetch: sessionFetch ?? ((url, init) => fetch(url, { ...init, redirect: 'error' }))
+    })
+    const body = dict(response.json)
+    if (response.status !== 200 || body.code !== 200) throw new Error('网易云未返回账号收藏，请验证登录状态')
+    return body
+  }
+  const user = await get('/api/nuser/account/get')
+  const uid = str(dict(user.profile).userId)
+  if (!/^\d+$/.test(uid)) throw new Error('请先验证网易云音乐账号')
+  const likes = await get('/api/song/like/get?uid=' + uid)
+  if (!Array.isArray(likes.ids) || likes.ids.some(id => !/^\d+$/.test(str(id)) || !Number.isSafeInteger(Number(id)))) {
+    throw new Error('网易云没有返回完整的红心列表')
+  }
+  return {uid,ids:[...new Set(likes.ids.map(Number))]}
+}
+
+export async function netSetFavorite(id: string, liked: boolean, cookie: string, sessionFetch?: SessionFetch,
+  current: () => boolean = () => true): Promise<void> {
+  if (!/^[1-9]\d{0,18}$/.test(id) || !Number.isSafeInteger(Number(id)) || typeof liked !== 'boolean') {
+    throw new Error('网易云歌曲编号无效')
+  }
+  const before = await netLikes(cookie,sessionFetch)
+  if (!current()) throw new Error('网易云账号已变更，请刷新')
+  if (before.ids.includes(Number(id)) === liked) return
+  const r = await req(NET_BASE + '/api/radio/like', {
+    method: 'POST', headers: { ...NET_HEAD, 'Content-Type': 'application/x-www-form-urlencoded' },
+    cookie: netCookie(cookie), body: new URLSearchParams({alg:'itembased', trackId:id, like:String(liked), time:'3'}).toString(),
+    sessionFetch: sessionFetch ?? ((url, init) => fetch(url, { ...init, redirect: 'error' }))
+  })
+  if (r.status !== 200 || dict(r.json).code !== 200) throw new Error('网易云没有确认修改，请检查登录状态或稍后重试')
+  if (!current()) throw new Error('网易云账号已变更，请刷新')
+  const after = await netLikes(cookie,sessionFetch)
+  if (before.uid !== after.uid || after.ids.includes(Number(id)) !== liked) throw new Error('网易云尚未确认红心状态，请刷新核对')
+}
+
+export async function netFavorites(cookie: string, sessionFetch: SessionFetch | undefined, offset: number): Promise<FavoriteResult> {
+  const {ids} = await netLikes(cookie, sessionFetch)
+  const slice = ids.slice(offset, offset + 200)
+  const tracks = await netSongsByIds(slice)
+  if (slice.length && !tracks.length) throw new Error('网易云没有返回收藏歌曲详情，请重试')
+  return { tracks, total: ids.length, next: offset + slice.length < ids.length ? offset + slice.length : undefined,
+    note: tracks.length < slice.length ? '部分歌曲暂时无法获取详情。' : undefined }
+}
+
 async function netAlbumTracks(id: string): Promise<{ name: string; tracks: LibTrack[] }> {
   // 真机验证：/api/album/<id> 与 /api/album/detail 都被 -462 风控；/api/v1/album/<id> 正常（200 + songs）
   const r = await req(`${NET_BASE}/api/v1/album/${encodeURIComponent(id)}`, { headers: NET_HEAD })
@@ -414,7 +462,7 @@ const kgImg = (u: string, fallback = ''): string => {
  * 酷狗曲目：搜索接口给拆好的 songname/singername，专辑与歌单接口给 "歌手 - 歌名" 的 filename，
  * 两种形态都在这里吃掉（真机验证：album/song、special/song 都是 filename）。
  */
-function kugouTrack(raw: unknown): LibTrack | null {
+export function kugouTrack(raw: unknown): LibTrack | null {
   const o = dict(raw)
   const hash = str(o.hash)
   if (!hash) return null
@@ -428,7 +476,7 @@ function kugouTrack(raw: unknown): LibTrack | null {
   if (!title) return null
   const audio = cnAudio(o)
   return {
-    id: hash,
+    id: /^[a-f0-9]{32}$/i.test(hash) ? hash.toUpperCase() : hash,
     ...(Object.keys(audio).length ? { ...audio, catalogOnly: true } : {}),
     platform: 'kugou' as PlatformId,
     title,
@@ -641,7 +689,7 @@ function qqCatalogAudio(o: Obj): LibAudio {
 }
 
 /** QQ 曲目：搜索（songmid/songname/albummid）与 musicu（mid/name/album.mid）两种形态统一 */
-function qqTrack(raw: unknown): LibTrack | null {
+export function qqTrack(raw: unknown): LibTrack | null {
   const o = dict(raw)
   const mid = str(o.mid) || str(o.songmid)
   if (!mid) return null
@@ -920,7 +968,6 @@ export const LIBRARY_PLATFORMS: PlatformId[] = [
   'kugou',
   'qq',
   'apple',
-  'bodian',
   'qishui',
   'navidrome',
   'subsonic',
@@ -937,7 +984,6 @@ export async function search(id: PlatformId, kw: string, cookie = ''): Promise<L
   if (id === 'kugou') return kugouSearch(q)
   if (id === 'qq') return qqSearch(q)
   if (id === 'apple') return appleSearch(q)
-  if (id === 'bodian') return bdSearch(q)
   if (id === 'qishui') return qishui().search(q)
   throw new Error(`${id} 的曲库接口还没接（Folia 侧走它自己的 SDK）`)
 }
@@ -948,7 +994,6 @@ export async function home(id: PlatformId, cookie = '', region?: 'cn' | 'tw'): P
   if (id === 'apple') return appleHome(region)
   if (id === 'kugou') return kugouHome()
   if (id === 'qq') return qqHome()
-  if (id === 'bodian') return bdHome()
   if (id === 'qishui') return qishui().home()
   throw new Error(`${id} 的曲库接口还没接`)
 }
@@ -962,7 +1007,6 @@ export async function playlistTracks(
   if (id === 'netease') return netPlaylistTracks(pid)
   if (id === 'kugou') return kugouPlaylistTracks(pid)
   if (id === 'qq') return qqPlaylistTracks(pid)
-  if (id === 'bodian') return bdPlaylistTracks(pid)
   if (id === 'qishui') return qishui().playlistTracks(pid)
   throw new Error(`${id} 的歌单曲目接口还没接`)
 }
@@ -976,7 +1020,6 @@ export async function playlistMeta(
   if (id === 'netease') return netPlaylistMeta(pid)
   if (id === 'kugou') return kugouPlaylistMeta(pid)
   if (id === 'qq') return qqPlaylistMeta(pid)
-  if (id === 'bodian') return bdPlaylistMeta(pid)
   if (id === 'qishui') return qishui().playlistMeta(pid)
   throw new Error(`${id} 的歌单详情接口还没接`)
 }
@@ -991,7 +1034,6 @@ export async function albumMeta(
   if (id === 'apple') return appleAlbumMeta(aid)
   if (id === 'kugou') return kugouAlbumMeta(aid)
   if (id === 'qq') return qqAlbumMeta(aid)
-  if (id === 'bodian') return bdAlbumMeta(aid)
   throw new Error(`${id} 的专辑详情接口还没接`)
 }
 
@@ -1005,7 +1047,6 @@ export async function albumTracks(
   if (id === 'apple') return appleAlbumTracks(aid)
   if (id === 'kugou') return kugouAlbumTracks(aid)
   if (id === 'qq') return qqAlbumTracks(aid)
-  if (id === 'bodian') return bdAlbumTracks(aid)
   throw new Error(`${id} 的专辑曲目接口还没接`)
 }
 
@@ -1015,7 +1056,6 @@ export async function stream(id: PlatformId, trackId: string, cookie = '', sessi
   if (id === 'kugou') return kugouStream(trackId, cookie, sessionFetch)
   if (id === 'qq') return qqStream(trackId, cookie, sessionFetch)
   if (id === 'apple') return appleStream(trackId)
-  if (id === 'bodian') return bdStream(trackId)
   if (id === 'qishui') return qishui().stream(trackId)
   throw new Error(`${id} 还不支持在线播放`)
 }

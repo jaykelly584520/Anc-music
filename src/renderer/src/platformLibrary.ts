@@ -18,9 +18,7 @@ export type PlatformSource =
   | 'kugou'
   | 'qq'
   | 'apple'
-  | 'ytmusic'
   | 'spotify'
-  | 'bodian'
   /** 汽水音乐：主进程的平台 id 是 qishui（不是旧名 soda） */
   | 'qishui'
   /** 自建 / 第三方音乐服务器（v2.10.194） */

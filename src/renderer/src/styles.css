@@ -632,7 +632,7 @@ img {
 
 .tr-head {
   display: grid;
-  grid-template-columns: 46px 1fr 220px 66px;
+  grid-template-columns: 46px minmax(0,1fr) 220px 96px;
   gap: 12px;
   padding: 0 12px 9px;
   font-size: 10.5px;
@@ -649,7 +649,7 @@ img {
 
 .tr-row {
   display: grid;
-  grid-template-columns: 46px 1fr 220px 66px;
+  grid-template-columns: 46px minmax(0,1fr) 220px 96px;
   gap: 12px;
   align-items: center;
   height: 46px;
@@ -660,27 +660,23 @@ img {
   transition: background 0.12s var(--ease);
 }
 
-/* 行 hover 按钮：收藏 + 更多（浮现在时长位置上） */
+/* 红心固定在时长左侧，避免悬停时按钮移位。 */
 .tr-actions {
   position: absolute;
   right: 10px;
   top: 50%;
   transform: translateY(-50%);
   display: flex;
+  justify-content: flex-end;
+  width: 96px;
   gap: 2px;
-  opacity: 0;
   pointer-events: none;
-  transition: opacity 0.15s var(--ease);
 }
-
-.tr-row:hover .tr-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.tr-row:hover .tr-dur {
-  opacity: 0;
-}
+.tr-actions .heart-button { order:-1; margin-right:auto; }
+.tr-actions button { opacity:0; pointer-events:none; }
+.tr-row:is(:hover,:focus-within) .tr-actions button,
+.tr-actions button:is(.fav,[aria-busy=true]) { opacity:1; pointer-events:auto; }
+.tr-row:is(:hover,:focus-within) .tr-dur { opacity:0; }
 
 .tr-dur {
   transition: opacity 0.15s var(--ease);
@@ -790,7 +786,7 @@ img {
 @media (max-width: 1180px) {
   .tr-head,
   .tr-row {
-    grid-template-columns: 46px 1fr 66px;
+    grid-template-columns: 46px minmax(0,1fr) 96px;
   }
   .tr-head > div:nth-child(3),
   .tr-album {
@@ -4436,10 +4432,10 @@ body {
   transition: opacity 0.15s var(--ease);
 }
 
-.mini-row:hover .mini-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
+.mini-row:is(:hover,:focus-within) .mini-actions,
+.mini-actions:has(.fav,.heart-button[aria-busy=true]) { opacity:1; pointer-events:auto; }
+.mini-row:not(:hover,:focus-within) .mini-actions button:not(.heart-button) { visibility:hidden; }
+.mini-row:has(.mini-actions .fav) .mini-text { padding-right:55px; }
 
 .mini-actions button {
   width: 26px;

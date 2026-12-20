@@ -24,29 +24,5 @@ export async function appleProbe(sess: Session): Promise<ProbeResult | null> {
   } catch { return null }
 }
 
-export async function ytmusicProbe(sess: Session): Promise<ProbeResult | null> {
-  try {
-    const html = await page(sess, 'https://music.youtube.com/')
-    if (!/"LOGGED_IN"\s*:\s*true\b/.test(html)) return null
-    const account = label(html, /"accountName"\s*:\s*\{\s*(?:"runs"\s*:\s*\[\s*\{\s*"text"|"simpleText")\s*:\s*("(?:[^"\\]|\\.)*")/)
-    return { account: account || 'YouTube Music 网页账号', detail: 'YouTube Music · 网页已登录' }
-  } catch { return null }
-}
-
-export async function spotifyProbe(sess: Session): Promise<ProbeResult | null> {
-  try {
-    const signal = AbortSignal.timeout(4500)
-    const token = await sess.fetch('https://open.spotify.com/get_access_token?reason=transport&productType=web_player', { signal })
-    if (!token.ok) return null
-    const user = await token.json() as { accessToken?: string; isAnonymous?: boolean }
-    if (typeof user?.accessToken !== 'string' || !user.accessToken || user.isAnonymous !== false) return null
-    const profile = await sess.fetch('https://api.spotify.com/v1/me', {
-      signal, redirect: 'error', headers: { Authorization: 'Bearer ' + user.accessToken }
-    })
-    if (!profile.ok) return null
-    const me = await profile.json() as { display_name?: string; id?: string; product?: string; images?: { url?: string }[] }
-    if (!me?.id?.trim()) return null
-    const product = me.product === 'premium' ? 'Premium' : me.product === 'free' ? 'Free' : '网页账号'
-    return { account: me.display_name?.trim() || me.id, detail: 'Spotify · ' + product, avatar: me.images?.[0]?.url }
-  } catch { return null }
-}
+// Spotify 只由官方播放器显示用户资料和订阅状态，Anc 不读取网页令牌。
+export async function spotifyProbe(_session: Session): Promise<null> { return null }

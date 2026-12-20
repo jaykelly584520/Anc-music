@@ -6,8 +6,6 @@ export type PlatformId =
   | 'netease'
   | 'kugou'
   | 'qq'
-  | 'bodian'
-  | 'ytmusic'
   | 'spotify'
   | 'qishui'
   /** 自建 / 第三方音乐服务器（v2.10.194 起） */
@@ -55,6 +53,7 @@ export interface PlatformDef {
 }
 
 export interface PlatformView {
+  favoriteScope?: string
   id: PlatformId
   name: string
   color: string

@@ -153,7 +153,7 @@ export function webLogin(
       return { action: 'deny' }
     })
 
-    // 顶栏「登录」按钮的站（网易云 / QQ音乐 / 波点）：页面加载完顺手点开登录浮层。
+    // 顶栏「登录」按钮的站（网易云 / QQ音乐）：页面加载完顺手点开登录浮层。
     // 这些站是 SPA，顶栏要等脚本渲染完才出现，所以隔几秒再补点几次。
     win.webContents.on('did-finish-load', () => {
       const t = def.clickText

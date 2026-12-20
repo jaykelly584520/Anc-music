@@ -1,12 +1,13 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { api, canEditNas } from '../api'
+import { api } from '../api'
+import HeartButton from '../components/HeartButton'
 import CardGrid from '../components/CardGrid'
 import Cover from '../components/Cover'
 import { useAsync } from '../hooks'
 import { usePlayer } from '../store'
 import type { Playlist, Track } from '../types'
 import { artistNames, coverKey, pickStr } from '../utils'
-import { IconHeart, IconMore, IconPlay, IconShuffle } from '../components/Icons'
+import { IconMore, IconPlay, IconShuffle } from '../components/Icons'
 
 function dailyHeading(name: string): [string, string] {
   const m = name.match(/^\s*(.+?)\s*(\d{1,2})-(\d{1,2})\s*$/)
@@ -25,19 +26,6 @@ export default function Home(): React.JSX.Element {
   const platform = source !== 'fnos'
   const soda = source === 'qishui'
 
-  // 行 hover 按钮：收藏 / 更多
-  const toggleFav = async (track: Track): Promise<void> => {
-    const isFav = track.isFavorite === true
-    try {
-      if (isFav) await api.favoriteRemove(track.guid)
-      else await api.favoriteAdd(track.guid)
-      usePlayer.setState((s) => ({
-        queue: s.queue.map((t) => (t.guid === track.guid ? { ...t, isFavorite: !isFav } : t))
-      }))
-    } catch {
-      /* 忽略 */
-    }
-  }
 
   const { data, loading, error } = useAsync(async () => {
     const [albums, playlists, artists, history, recommendations] = await Promise.all([
@@ -205,16 +193,7 @@ export default function Home(): React.JSX.Element {
                   <div className="mini-sub">{artistNames(track)}</div>
                 </div>
                 <div className="mini-actions">
-                  <button
-                    className={track.isFavorite ? 'fav' : ''}
-                    title={track.isFavorite ? '取消收藏' : '收藏'}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      void toggleFav(track)
-                    }}
-                  >
-                    <IconHeart size={14} />
-                  </button>
+                  <HeartButton track={track} size={14} />
                   <button
                     title="更多操作"
                     onClick={(e) => {
@@ -258,18 +237,7 @@ export default function Home(): React.JSX.Element {
                   <div className="mini-sub">{artistNames(track)}</div>
                 </div>
                 <div className="mini-actions">
-                  <button
-                    disabled={!canEditNas(track.guid)}
-                    style={canEditNas(track.guid) ? undefined : { display: 'none' }}
-                    className={track.isFavorite ? 'fav' : ''}
-                    title={track.isFavorite ? '取消收藏' : '收藏'}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      void toggleFav(track)
-                    }}
-                  >
-                    <IconHeart size={14} />
-                  </button>
+                  <HeartButton track={track} size={14} />
                   <button
                     title="更多操作"
                     onClick={(e) => {
