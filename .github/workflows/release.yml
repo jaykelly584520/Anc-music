@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布的 tag（例如 v2.14.18）'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: 打包 Windows 安装包并发布
+    runs-on: windows-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: 准备 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 校验版本号与 tag 一致
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          PKG="$(node -p "require('./package.json').version")"
+          TAG="${RELEASE_TAG#v}"
+          echo "package.json = $PKG / tag = $TAG"
+          if [ "$PKG" != "$TAG" ]; then
+            echo "::error::package.json 版本 $PKG 与 tag $TAG 不一致，请先同步 version 再发版"
+            exit 1
+          fi
+
+      - name: 类型检查
+        run: npm run typecheck
+
+      - name: 构建并打包安装包
+        run: npm run dist
+
+      - name: 收集发布产物
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          shopt -s nullglob
+          for f in dist-exe*/*.exe dist-exe*/*.blockmap dist-exe*/latest.yml; do
+            [ -f "$f" ] && cp "$f" release-assets/
+          done
+          echo '--- 待发布文件 ---'
+          ls -lh release-assets/
+          test -n "$(ls -A release-assets)" || { echo "::error::没有产出任何发布文件"; exit 1; }
+
+      - name: 发布到 GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          TITLE="Anc ${RELEASE_TAG#v} · Windows x64"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG 已存在，追加/覆盖产物"
+            gh release upload "$RELEASE_TAG" release-assets/* --clobber
+          else
+            gh release create "$RELEASE_TAG" release-assets/* \
+              --title "$TITLE" \
+              --generate-notes
+          fi
+
+      - name: 保留产物（排障用）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release-assets/
+          retention-days: 14
+          if-no-files-found: ignore
