@@ -8,6 +8,7 @@ import { SungText } from './SungText'
 import { IconNext, IconPause, IconPlay, IconPrev } from './Icons'
 import Cover from './Cover'
 import './recordStage.css'
+import { MotionArtwork } from './motion/MotionArtwork'
 
 export type RecordSlot = { index: number; o: number; title: string; cover: string | null }
 type StageProps = {
@@ -19,7 +20,7 @@ type StageProps = {
 }
 type PictureProps = { cover: string | null; preview?: boolean; size?: number }
 
-// Use the same URL and resolution as the already mounted background for all five
+// Use the same URL and resolution as the already mounted background for all
 // miniatures. Chromium shares the loaded resource and no second player is created.
 function PreviewImage({ cover, size }: { cover: string; size: number }) {
   const port = usePlayer(s => s.proxyPort)
@@ -208,9 +209,16 @@ function SoundLight({ active }: {active: boolean}) {
   return <i className="record-pulse" aria-hidden="true" ref={node} />
 }
 
-// The full view, the five cards and the enlarged preview share this renderer.
+// The player and inline card previews share a single renderer.
 export function RecordStage({kind, cover, slots, preview = false, demonstrate = false}: StageProps) {
-  const playing = usePlayer(s => s.playing) || demonstrate
+  const playing = usePlayer(s => s.playing && !preview) || demonstrate
+  if (kind === 'mist' || kind === 'spectrum' || kind === 'fluid' || kind === 'echo') {
+    return <div className="record-stage" data-stage={kind} data-running={playing ? '1' : '0'}>
+      <MotionArtwork kind={kind} cover={cover} preview={preview} demonstrate={demonstrate}>
+        <CoverFace cover={cover} preview={preview} />
+      </MotionArtwork>
+    </div>
+  }
   return (
     <div className="record-stage" data-stage={kind} data-running={playing ? '1' : '0'}>
       <SoundLight active={playing && !preview} />
@@ -223,13 +231,6 @@ export function RecordStage({kind, cover, slots, preview = false, demonstrate = 
             </div>
             <i className="record-highlight" />
             <Tonearm playing={playing} />
-          </>}
-          {kind === 'glass' && <>
-            <i className="record-caustic" />
-            <div className="record-crystal">
-              <div className="record-crystal-core"><CoverFace cover={cover} preview={preview} /></div>
-              <i className="record-facet" />
-            </div>
           </>}
           {kind === 'aurora' && <>
             <i className="record-sky" />
@@ -251,7 +252,7 @@ export function RecordStage({kind, cover, slots, preview = false, demonstrate = 
   )
 }
 
-function PreviewLines({ expanded }: { expanded: boolean }) {
+function PreviewLines({ demonstrate }: { demonstrate: boolean }) {
   const lyrics = usePlayer(s => s.lyrics)
   const at = usePlayer(s => activeLineIndex(s.lyrics, s.currentTime))
   const track = usePlayer(s => s.queue[s.index])
@@ -269,7 +270,7 @@ function PreviewLines({ expanded }: { expanded: boolean }) {
       const index = Math.max(at,0) + distance
       const line = lyrics[index]
       if (line && index === at) return <strong key={index} dir="auto">
-        {expanded && mode === 'sweep'
+        {demonstrate && mode === 'sweep'
           ? <SungText {...line} light={light !== 'off'} until={lyrics[index+1]?.time} />
           : line.text}
       </strong>
@@ -291,20 +292,19 @@ function PreviewTransport() {
   </>
 }
 
-export function PagePreview({kind, cover, slots, expanded=false}: StageProps & { expanded?: boolean }) {
+export function PagePreview({kind, cover, slots, demonstrate=false}: StageProps) {
   const track=usePlayer(s=>s.queue[s.index])
   return (
-    <div aria-hidden="true" className="record-preview" data-zoom={expanded ? '1' : '0'}>
+    <div aria-hidden="true" className="record-preview">
       <RecordBackground kind={kind} cover={cover} preview />
       <div className="record-preview-main">
-        <div className="record-preview-art"><RecordStage kind={kind} cover={cover} slots={slots} preview demonstrate={expanded} /></div>
+        <div className="record-preview-art"><RecordStage kind={kind} cover={cover} slots={slots} preview demonstrate={demonstrate} /></div>
         <div className="record-preview-copy">
           <b dir="auto">{track?.title || '未在播放'}</b>
-          {expanded && <span dir="auto">{track ? artistNames(track) : ''}</span>}
           <PreviewTransport />
         </div>
       </div>
-      <PreviewLines expanded={expanded} />
+      <PreviewLines demonstrate={demonstrate} />
     </div>
   )
 }

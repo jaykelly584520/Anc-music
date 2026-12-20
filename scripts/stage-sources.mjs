@@ -20,14 +20,14 @@ function walk(dir) {
     if (path.includes('/immersive/folia/styles/') && !path.endsWith('/Default.tsx')) continue
     if (entry.isDirectory()) walk(path)
     else if (entry.isFile() && (path.startsWith(vendor + '/') || path.startsWith(sourceModule + '/') ||
-             /\.(?:js|jsx|ts|tsx|json|mjs|cjs|html|css|png|jpg|svg|txt|md|webp|woff2?)$/i.test(path))) read(path)
+             /\.(?:cs|js|jsx|ts|tsx|json|mjs|cjs|html|css|png|jpg|svg|txt|md|webp|woff2?)$/i.test(path))) read(path)
   }
 }
 for (const dir of [vendor, sourceModule, 'src/renderer', 'src/shared', 'src/main', 'src/preload', 'tests/visual']) walk(dir)
 for (const file of [
   'package.json', 'package-lock.json', 'electron.vite.config.ts', 'electron-builder.yml',
   'tsconfig.json', 'tsconfig.node.json', 'tsconfig.web.json', 'build/icon.png', 'build/icon.ico',
-  'scripts/folia-css.mjs', 'scripts/stage-sources.mjs', 'scripts/clean-package.cjs'
+  'scripts/build-apple.mjs', 'scripts/folia-css.mjs', 'scripts/stage-sources.mjs', 'scripts/clean-package.cjs'
 ]) read(file)
 for (const name of ['LICENSE', 'LICENSE-api.txt', 'NOTICE.md', 'sources-0.8.2.zip', 'qishui/index.cjs']) {
   assert(files[sourceModule + '/' + name], name)

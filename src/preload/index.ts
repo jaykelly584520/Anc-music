@@ -116,6 +116,13 @@ const api = {
   platforms: {
     list: () => ipcRenderer.invoke('platforms:list'),
     openApple: (url?: string) => ipcRenderer.invoke('platforms:apple-open', url),
+    appleBounds: (area: import('../shared/applePanel').AppleRect | null) => ipcRenderer.send('platforms:apple-bounds', area),
+    appleCommand: (action: import('../shared/applePanel').ApplePanelAction) => ipcRenderer.send('platforms:apple-command', action),
+    onAppleState: (fn: (event: import('../shared/applePanel').ApplePanelEvent) => void) => {
+      const handler = (_: Electron.IpcRendererEvent, event: import('../shared/applePanel').ApplePanelEvent) => fn(event)
+      ipcRenderer.on('platforms:apple-state', handler)
+      return () => { ipcRenderer.removeListener('platforms:apple-state', handler) }
+    },
     stopApplePlayback: (): Promise<void> => ipcRenderer.invoke('platforms:apple-stop'),
     spotify: (action: 'prepare'|'load'|'reload'|'browser'|'close', page: import('../shared/spotify').SpotifyPage = 'home',
         query?: string, current?: boolean) => ipcRenderer.invoke('platforms:spotify', action, page, query, current),

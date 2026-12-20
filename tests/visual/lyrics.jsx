@@ -127,6 +127,10 @@ async function run() {
     immersive: 'window', queue, index: 0, lyrics: lines, proxyPort: 27890, duration: 70,
     immersiveBgMode: config.get('bg') || 'common'
   })
+  if (config.get('samples') === 'motion') {
+    const {motionChecks}=await import('./motion.jsx')
+    return motionChecks({root,usePlayer,settle,lines,queue})
+  }
   if (config.get('samples') === 'showcase') {
     const {default:NowPlaying} = await import('../../src/renderer/src/components/NowPlaying')
     const {parseLyricText} = await import('../../src/renderer/src/lyricParse')
@@ -139,7 +143,7 @@ async function run() {
     usePlayer.setState({immersive:false,showLyrics:true,playing:true,mode:'repeat-all',queue:list,index,
       playOrder:list.map((_,i)=>i),lyrics,currentTime,duration:list[index].duration})
     root.render(<div className="app"><NowPlaying /></div>)
-    for (const kind of ['vinyl','glass','aurora','prism','sleeve']) {
+    for (const kind of ['vinyl','aurora','prism','sleeve','mist','spectrum','fluid','echo']) {
       usePlayer.setState(s=>({config:{...s.config,nowPlayingStyle:kind}}))
       await settle(1000)
       const ready=()=>{
@@ -149,15 +153,15 @@ async function run() {
       for(let i=0;i<60&&!ready();i++)await settle(90)
       if (!ready()) throw Error('Missing artwork on '+kind)
       if (!document.querySelector('.lrc-line.active')) throw Error('Missing lyric on '+kind)
-      await window.fixture.frame('stage-'+kind,{issues:[],kind})
+      await window.fixture.frame('stage-'+kind,{issues:[],kind,engine:document.querySelector('.np-visual .motion-art')?.dataset.engine})
     }
     usePlayer.setState({playing:false})
     document.querySelector('.np-fx-btn').click()
     await settle(950)
-    const b = document.querySelector('.np-fx-chip[data-key="aurora"]').getBoundingClientRect()
+    const b = document.querySelector('.np-fx-chip[data-key="mist"]').getBoundingClientRect()
     await window.fixture.pointer('hover',b.x+b.width/2,b.y+b.height/2)
     await settle(850)
-    if(!document.querySelector('.np-fx-zoom .record-stage[data-running="1"]')) throw Error('Missing preview')
+    if(!document.querySelector('.np-fx-chip[data-key="mist"] .record-stage[data-running="1"]') || document.querySelector('.np-fx-zoom')) throw Error('Expected inline preview')
     await window.fixture.frame('menu-showcase',{issues:[]})
     return
   }

@@ -31,7 +31,7 @@ export default function Detail({ kind, guid }: Props): React.JSX.Element {
   const albumId = kind === 'album' ? guid.match(/^pl:apple:a:([1-9]\d*)$/)?.[1] : undefined
   const appleAlbum = albumId && <button type="button" className="btn btn-primary"
     onClick={() => void openAppleMusic({albumId}).catch(() => usePlayer.setState({audioError:'无法打开 Apple Music'}))}>
-    在 Apple Music 打开专辑 ↗
+    在 Apple Music 打开专辑
   </button>
 
   const { data, loading, error } = useAsync(async () => {

@@ -23,6 +23,8 @@ import Songs from './pages/Songs'
 import { resetLibraryCache } from './api'
 import { changeHeart, syncFavorites, updateFavoriteAccounts, useAccountVersion } from './favoriteActions'
 import AppleHeartDialog from './components/AppleHeartDialog'
+import ApplePlayerPanel from './components/ApplePlayerPanel'
+import { useApplePanel } from './applePanel'
 import Favorites from './pages/Favorites'
 import SpotifyPlayer, { spotifyRoute } from './pages/SpotifyPlayer'
 import { useClickOutside } from './hooks/useClickOutside'
@@ -128,6 +130,7 @@ function renderPage(route: Route): React.JSX.Element {
 
 export default function App(): React.JSX.Element {
   const ready = usePlayer((s) => s.ready)
+  const appleOpen = useApplePanel(s => s.visible)
   useOnlineUpdates()
   const authed = usePlayer((s) => s.authed)
   const source = usePlayer((s) => s.source)
@@ -237,9 +240,10 @@ export default function App(): React.JSX.Element {
   }, [])
 
   // 快捷键
-  useEffect(() => watchPlaybackSpace(window, () => usePlayer.getState().toggle()), [])
+  useEffect(() => watchPlaybackSpace(window, () => { if (!useApplePanel.getState().visible) usePlayer.getState().toggle() }), [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
+      if (useApplePanel.getState().visible) return
       const el = e.target as HTMLElement | null
       const typing =
         !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
@@ -341,7 +345,7 @@ export default function App(): React.JSX.Element {
           <div className="content-scroll" key={(route.name === 'settings' ? '' : source) + JSON.stringify(route)}>
             {/* v2.10.137：曲库来源切到某个平台时，不需要飞牛登录也能浏览该平台的歌 */}
             {source === 'spotify' && spotifyRoute(route)
-              ? <SpotifyPlayer route={route} blocked={!!(showQueue || showLyrics || immersive)} />
+              ? <SpotifyPlayer route={route} blocked={!!(showQueue || showLyrics || immersive || appleOpen)} />
               : authed || route.name === 'favorites' || route.name === 'settings' || route.name === 'local' || source !== 'fnos'
                 ? renderPage(route) : <NoLibrary />}
           </div>
@@ -354,6 +358,7 @@ export default function App(): React.JSX.Element {
       {immersive && <Immersive />}
       <TrackContextMenu />
       <AppleHeartDialog />
+      <ApplePlayerPanel />
       <TrackInfoDialog />
       {/* 播放队列打开时：点击面板以外任意区域关闭 */}
       {showQueue && (

@@ -5,7 +5,6 @@
   background: #111522;
   --atmosphere: #be805822;
 }
-.record-backdrop[data-stage='glass'] { --atmosphere: #87d7ff60; }
 .record-backdrop[data-stage='aurora'] { --atmosphere: #12798470; }
 .record-backdrop[data-stage='prism'] { --atmosphere: #7029ba59; }
 .record-backdrop[data-stage='sleeve'] { --atmosphere: #e79e792b; }
@@ -33,9 +32,6 @@
 .record-pulse {
   position: absolute; inset: -12% -6%; pointer-events: none; opacity: .22;
   background: radial-gradient(ellipse closest-side, #fdcc8240 55%, #fea87984 72%, transparent);
-}
-[data-stage='glass'] > .record-pulse {
-  background: radial-gradient(ellipse at 49% 89%, #bdfeffb3, #69b4ff42 22%, transparent 49%);
 }
 [data-stage='aurora'] > .record-pulse {
   background: radial-gradient(ellipse 49% 42% at 28% 39%, #11ffcfcc, transparent),
@@ -117,47 +113,6 @@
 }
 .record-arm-rot { transform-origin: 178px 44px; transition: transform 1s cubic-bezier(.2,.8,.22,1); }
 @keyframes record-turn { to { transform: rotate(1turn) } }
-
-/* Slightly bevelled glass with a dim reflection below the real sleeve. */
-.record-crystal {
-  position: absolute; inset: 1.5% 3% 4.5%;
-  border-radius: 7.3%;
-  background: linear-gradient(132deg,#ffffff7d,#a0d7ff1c 22%,#d7e8ff0a 40%,#bcdbff32 70%,#fff6),
-    linear-gradient(38deg,#ebfdff42,#0002 53%,#bacbff3b);
-  box-shadow: 0 .75cqw .2cqw #0b12254a, .55cqw .66cqw .27cqw #8fc6ff47, 0 6cqw 11cqw #02061673,
-    inset 0 0 .28cqw .12cqw #ecfbffbf, inset .3cqw .34cqw .85cqw #fff5, inset -.26cqw -.32cqw .35cqw #94e8ff99;
-  transform: perspective(200cqw) rotateY(-6deg) rotateX(2deg);
-  animation: record-glass 16s ease-in-out infinite alternate;
-  -webkit-box-reflect: below 1.3cqw linear-gradient(transparent 89%, #e5faff4d);
-}
-.record-crystal::before {
-  content: ''; position: absolute; inset: .45%; border-radius: 7%;
-  background: conic-gradient(from 42deg, #ffffffab,#d3ffff18 13%,#4a9aff56 22%,#e7feffdc 24%,#88cfff25 28%,
-    transparent 43%,#e1ffff8a 51%,#e5feff21 55%,#4085b85e 69%,#ffffff9e 77%,transparent 88%,#d9feffb3);
-  box-shadow: inset 0 0 1.4cqw #c1f4ffa6, inset 0 0 0 .35cqw #edf7ff85;
-}
-.record-crystal-core {
-  position: absolute; inset: 5.3%; border-radius: 4.1%;
-  box-shadow: 0 0 0 .24cqw #fcffff6b, 0 0 0 .58cqw #002c4433, 0 1cqw 2.4cqw #10131e55;
-}
-.record-facet { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
-.record-facet::before {
-  content: ''; position: absolute; inset: -60%;
-  background: linear-gradient(114deg, transparent 32%, #e0f9ff25 42%, #e9ffff40 47%, #ffffff0c 47.3%, transparent 57%);
-  animation: record-sheen 14s ease-in-out infinite alternate;
-}
-.record-facet::after {
-  content: ''; position: absolute; inset: 1.3%; border-radius: 6.2%;
-  box-shadow: inset 0 .18cqw 0 #ffffff90, inset -.22cqw .13cqw .3cqw #c2f0ff40, 0 .2cqw .19cqw #f2fffe4f;
-}
-.record-caustic {
-  position: absolute; inset: 89% -12% -5%;
-  background: radial-gradient(ellipse, #c1edffab, #99ddff24 46%, transparent 68%);
-  animation: record-pool 16s ease-in-out infinite alternate;
-}
-@keyframes record-pool { from { transform: translateX(-7%) skew(-24deg) } to { transform: translateX(7%) scaleX(.83) } }
-@keyframes record-glass { to { transform: perspective(200cqw) rotateY(5deg) rotateX(-1deg) translateY(-1%); } }
-@keyframes record-sheen { from { transform: translateX(-35%) } to { transform: translateX(41%) } }
 
 /* A fine curtain of lines, a second plane of light and a clear, unwarped cover. */
 .record-sky {
@@ -357,13 +312,8 @@ button.record-sleeve:focus-visible { outline: 2px solid #b9e5ff; outline-offset:
 .record-lines > span { opacity:.54; }
 .record-lines > strong { font-weight: 650; text-shadow: 0 1px 3px #0005; }
 .record-lines:has(> :last-child:nth-child(3)) { mask-image:none; }
-.record-preview[data-zoom='1'] .record-preview-art { height: 53cqh; }
-.record-preview[data-zoom='1'] .record-preview-copy { font-size: min(2.43cqw,4.3cqh); gap: .85cqh; }
-.record-preview[data-zoom='1'] .record-lines { font-size: min(2.9cqw,4.8cqh); }
-.record-preview[data-zoom='1'] .record-lines .fx-sung { font-size: inherit; white-space:nowrap; }
-.record-stage[data-running='0'] *, .record-stage[data-running='0'] *::before, .record-stage[data-running='0'] *::after,
-.record-preview[data-zoom='0'] .record-stage *::after,
-.record-preview[data-zoom='0'] .record-stage *, .record-preview[data-zoom='0'] .record-stage *::before {
+.record-preview .record-lines .fx-sung { font-size: inherit; white-space:nowrap; }
+.record-stage[data-running='0'] *, .record-stage[data-running='0'] *::before, .record-stage[data-running='0'] *::after {
   animation-play-state: paused;
 }
 .perf-low .record-stage *, .perf-low .record-stage *::before, .perf-low .record-stage *::after { animation: none; }

@@ -20,6 +20,8 @@ import {
 } from './api/library'
 import { cancelLogin, clearSession, partitionOf, probeLinked, sessionOf, webLogin } from './web'
 import { AppleMusicWindow } from './appleWindow'
+import { AppleEmbedded } from './appleEmbedded'
+import type { AppleRect } from '../../shared/applePanel'
 import { SpotifyPlayer } from './spotifyPlayer'
 import type { PlayerRect, SpotifyPage } from '../../shared/spotify'
 import { searchOnlineLyric, type OnlineLyricHit, type OnlineLyricResult } from '../lyrics/online'
@@ -220,16 +222,28 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
 
   // The official web player renders the account after page load. A record from a
   // previous run is not proof that the current Apple Music session is signed in.
-  const apple = new AppleMusicWindow(partitionOf('apple'), profile => {
+  const appleChanged = (profile: import('./types').ProbeResult | null): void => {
     if (appleLoggingOut) return
     appleVerified = Boolean(profile)
     if (profile) vault.set('apple', profile)
     else vault.delete('apple')
     broadcast()
-  })
+  }
+  const apple = process.platform === 'win32'
+    ? new AppleEmbedded(getWin, appleChanged)
+    : new AppleMusicWindow(partitionOf('apple'), appleChanged)
   app.once('before-quit', () => apple.close())
-  ipcMain.handle('platforms:apple-stop', () => apple.stopPlayback())
-  ipcMain.handle('platforms:apple-open', (_e, url?: string) => {
+  ipcMain.handle('platforms:apple-stop', event => {
+    if (mainSender(event)) apple.stopPlayback()
+  })
+  ipcMain.on('platforms:apple-bounds', (event, area: AppleRect | null) => {
+    if (mainSender(event) && apple instanceof AppleEmbedded) apple.bounds(area)
+  })
+  ipcMain.on('platforms:apple-command', (event, action: unknown) => {
+    if (mainSender(event) && apple instanceof AppleEmbedded) apple.command(action)
+  })
+  ipcMain.handle('platforms:apple-open', (event, url?: string) => {
+    if (!mainSender(event) || (url !== undefined && typeof url !== 'string')) return FAIL('请求无效')
     if (appleLoggingOut) return FAIL('正在退出 Apple Music，请稍后重试')
     try {
       apple.open(url)
@@ -237,7 +251,7 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
     } catch { return FAIL('无法打开 Apple Music 网页播放器') }
   })
 
-  ipcMain.handle('platforms:login', async (_e, id: PlatformId) => {
+  ipcMain.handle('platforms:login', async (event, id: PlatformId) => {
     const def = DEF_BY_ID.get(id)
     if (!def || id === 'fnos' || !def.loginUrl) return FAIL('此音源不支持内嵌登录')
     if (isServerPlatform(id)) {
@@ -246,6 +260,7 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
     try {
       if (id === 'apple') {
         if (appleLoggingOut) return FAIL('正在退出 Apple Music，请稍后重试')
+        if (!mainSender(event)) return FAIL('请求无效')
         apple.open()
         return OK({ linked: appleVerified, message: '登录后会自动更新账号状态' })
       }
@@ -305,14 +320,15 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
     }
   })
 
-  ipcMain.handle('platforms:sync', async (_e, id: PlatformId) => {
+  ipcMain.handle('platforms:sync', async (event, id: PlatformId) => {
     const def = DEF_BY_ID.get(id)
     if (!def) return FAIL('未知平台')
     try {
       if (id === 'apple') {
         if (appleLoggingOut) return FAIL('正在退出 Apple Music，请稍后重试')
+        if (!mainSender(event)) return FAIL('请求无效')
         const p = await apple.verify()
-        if (!p || !appleVerified) return FAIL('暂未确认网页登录状态。可打开网页播放器查看，已登录时无需重复登录。')
+        if (!p || !appleVerified) return FAIL('暂未确认登录状态，请打开内置 Apple Music 查看。')
         return OK(vault.get('apple'))
       }
       if (isServerPlatform(id)) {
@@ -346,15 +362,17 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
     }
   })
 
-  ipcMain.handle('platforms:logout', async (_e, id: PlatformId) => {
+  ipcMain.handle('platforms:logout', async (event, id: PlatformId) => {
     const def = DEF_BY_ID.get(id)
     if (!def) return FAIL('未知平台')
     if (id === 'apple' && appleLoggingOut) return FAIL('正在退出 Apple Music')
     try {
       if (id === 'apple') {
+        if (!mainSender(event)) return FAIL('请求无效')
         appleLoggingOut = true
+        if (apple instanceof AppleEmbedded) await apple.logout()
+        else apple.close()
         appleVerified = false
-        apple.close()
       }
       cancelLogin(id)
       if (id === 'spotify') spotify.close()

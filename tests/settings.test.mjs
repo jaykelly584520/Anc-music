@@ -41,6 +41,16 @@ test('重启后，均衡器、交叉淡入、歌词来源、续播、静态封�
   assert.deepEqual(readdirSync(testUserDir),['config.json'])
 })
 
+test('已移除的玻璃样式迁移到封面流光，其余偏好保持原值', () => {
+  const file=join(testUserDir,'config.json')
+  for(const key of ['glass','vinyl','aurora','sleeve','prism','mist','spectrum','fluid','echo','missing']){
+    writeFileSync(file,JSON.stringify({nowPlayingStyle:key,volume:.36}))
+    const prefs=new ConfigStore().publicView()
+    assert.equal(prefs.nowPlayingStyle,key==='glass'?'mist':key==='missing'?'vinyl':key)
+    assert.equal(prefs.volume,.36)
+  }
+})
+
 test('不向界面发送机密字段或整份本地索引，关闭加密服务时不会把旧凭据写成明文', () => {
   const store = new ConfigStore()
   store.patch({baseUrl:'https://local.invalid',username:'A',password:'fake-password',token:'fake-token',

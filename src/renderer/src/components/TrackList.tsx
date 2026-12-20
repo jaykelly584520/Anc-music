@@ -60,7 +60,7 @@ export default function TrackList({ tracks, currentGuid, onPlay }: Props): React
       {visible.map((listed, i) => {
         const track = streams.get(listed.guid) ?? listed
         const official = delegatesApple(track, appleMode)
-        const quality = official ? '官方播放 ↗' : qualityLabel(track, true)
+        const quality = official ? (appleMode === 'browser' ? '浏览器 ↗' : '内置播放') : qualityLabel(track, true)
         const isCurrent = currentGuid === track.guid
         return (
           <div

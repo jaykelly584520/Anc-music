@@ -48,7 +48,13 @@ async function computePalette(url: string): Promise<Palette | null> {
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.src = url
-    await img.decode()
+    try { await img.decode() } catch {
+      if (!url.startsWith('http://127.0.0.1:') || !window.fn.imageDataUrl) return null
+      const data = await window.fn.imageDataUrl(url)
+      if (!data) return null
+      img.src = data
+      await img.decode()
+    }
     const n = 30
     const cv = document.createElement('canvas')
     cv.width = n
@@ -77,6 +83,8 @@ async function computePalette(url: string): Promise<Palette | null> {
     const top = [...buckets.values()].sort((a, b) => b.score - a.score).slice(0, 3)
     if (!top.length) return null
     const base = top[0]
+    // Neutral artwork should keep a silver rim instead of inheriting hue zero.
+    if (base.s < 5) return {c1:'#decfbd',c2:'#f6eee2',c3:'#91abc5'}
     const h = base.h
     const s = Math.min(88, Math.max(38, base.s * 1.25))
     // 三色：主色（提亮）、同位相邻色、冷一点的对位色，保证在深底上都能发光
@@ -116,6 +124,7 @@ export function useStagePalette(art: string | null): Palette {
       setPal(FALLBACK)
       return
     }
+    setPal(paletteCache.get(art) ?? FALLBACK)
     void coverPalette(art).then((p) => {
       if (alive && p) setPal(p)
       else if (alive) setPal(FALLBACK)

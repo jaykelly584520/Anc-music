@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePlayer } from '../../store'
 import { SELF_HOSTED, type PlatformSource } from '../../platformLibrary'
 import { openAppleMusic, useAppleMode, useAppleRegion } from '../../applePlayback'
+import { stopApplePanel } from '../../applePanel'
 import { sourceMode } from '../../source'
 import { api, prepareLibrary, resetLibraryCache, type LibrarySeed } from '../../api'
 import { brandIconOf } from './brandIcons'
@@ -101,22 +102,22 @@ function AppleProfile({ view, busy, note, logout }: {
     <div className="ac-profile ac-apple">
       <div className="ac-profile-meta">
         <div className="apple-options" role="group" aria-label="Apple Music 播放方式">
-          {[['window','官方窗口'],['browser','系统浏览器'],['preview','Anc 内试听']].map(([value,text]) =>
+          {[['window','Anc 内播放'],['browser','系统浏览器'],['preview','仅试听']].map(([value,text]) =>
             <button key={value} type="button" aria-pressed={mode === value}
-              onClick={() => { setMode(value); setMessage('') }}>{text}</button>)}
+              onClick={() => { if (mode !== value) stopApplePanel(); setMode(value); setMessage('') }}>{text}</button>)}
         </div>
         <div className="ac-profile-name">{label}</div>
         <div className="ac-profile-sub" role="status">
           {browser ? '登录和退出均在浏览器完成，使用浏览器中已有的订阅。'
-            : view.verified ? <><i className="ac-dot is-live" /> 官方窗口已登录，订阅状态以 Apple Music 为准。</>
-            : checking ? '正在检查 Apple Music 会话…' : '在 Apple 官方页面完成登录和双重认证。'}
+            : view.verified ? <><i className="ac-dot is-live" /> 已在 Anc 内登录，订阅状态以 Apple Music 为准。</>
+            : checking ? '正在检查 Apple Music 会话…' : '首次使用请在 Anc 内的 Apple 登录页完成验证。'}
         </div>
         <div className="ac-profile-acts">
           <button type="button" className="btn btn-primary" disabled={busy}
             onClick={() => void open(browser || view.verified ? 'home' : 'login')}>
-            {browser ? '打开 Apple Music ↗' : view.verified ? '打开官方播放器 ↗' : '登录 Apple 账户 ↗'}
+            {browser ? '打开 Apple Music ↗' : view.verified ? '打开内置播放器' : '在 Anc 登录 Apple 账户'}
           </button>
-          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void open('library')}>我的资料库 ↗</button>
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void open('library')}>{browser ? '我的资料库 ↗' : '我的资料库'}</button>
           {!browser && <button type="button" className="btn btn-ghost" disabled={busy || checking} onClick={() => void verify()}>
             {checking ? '验证中…' : '验证账号'}
           </button>}
@@ -133,7 +134,7 @@ function AppleProfile({ view, busy, note, logout }: {
           </select>
         </label>
         <div className="ac-profile-sub">{mode === 'preview' ? '在 Anc 内播放公开试听片段，可随时切回官方播放。'
-          : '选歌后在 Apple Music 页面点播放。若官方窗口无法播放整曲，可改用系统浏览器。'}</div>
+          : browser ? '选歌后在系统浏览器中打开 Apple Music。' : '在内置 Apple Music 里点播放。返回 Anc 后可继续听，切换音源时停止。'}</div>
         {(message || (!view.verified && note)) && <div className="ac-note" role="status">{message || note}</div>}
       </div>
     </div>
@@ -363,8 +364,8 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
     if (id === 'spotify' && !v?.linked) return { on: false, text: '官方播放器' }
     if (id === 'qishui' && !v?.linked) return { on: false, text: '游客可用' }
     if (id === 'apple' && appleMode === 'browser') return { on: false, text: '系统浏览器' }
-    if (id === 'apple') return v?.verified ? { on: true, text: '官方窗口已登录' }
-      : { on: false, text: v?.linked ? '网页待确认' : '网页账号' }
+    if (id === 'apple') return v?.verified ? { on: true, text: 'Anc 内已登录' }
+      : { on: false, text: v?.linked ? '待验证' : 'Apple 账户' }
     /* 自建服务器的 linked 语义是「配过服务器」，不是「登录成功」，文案要分开说 */
     if (SELF_HOSTED.includes(id)) {
       if (!v?.linked) return { on: false, text: '未配置' }
@@ -384,7 +385,7 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
   const support = sel === 'qishui'
     ? '可搜索歌曲、听推荐和场景电台。登录后可同步喜欢的歌曲。部分歌曲仅提供试听。'
     : sel === 'spotify' ? '设为当前音源后，在 Anc 内打开 Spotify 官方播放器，登录后即可访问资料库和喜欢的歌曲。'
-    : sel === 'apple' ? '用 Apple 账户登录后，可在官方播放器使用已有订阅。可播放内容由账号和地区决定。'
+    : sel === 'apple' ? '在 Anc 内登录 Apple Music，使用已有订阅听歌。可播放内容由账号和地区决定。'
     : mode === 'library' ? '可直接搜索和浏览公开曲库。实际播放范围和音质取决于平台授权。'
     : ''
   const disableSwitch = checking || busy || (isServer && (!remoteLinked || srvBusy || srvLoading || editing)) || (sel === 'fnos' && !fnosOn)

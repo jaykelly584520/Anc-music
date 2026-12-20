@@ -11,7 +11,7 @@
   color: var(--ink);
   background: #10131d;
 }
-.nowplaying:is(.np-aurora,.np-glass,.np-prism) { --np-art: min(94%, 49vh, 540px) }
+.nowplaying:is(.np-aurora,.np-prism) { --np-art: min(94%, 49vh, 540px) }
 .nowplaying .np-auroracover { animation-duration: 14s }
 .nowplaying .np-top { padding: 18px 22px 20px }
 .nowplaying .np-top > .np-fx, .nowplaying .np-top-right, .imm .np-fx {
@@ -45,7 +45,7 @@
   grid-template-rows: 100%;
   grid-template-columns: 100%;
 }
-.np-visual > :is(.np-aurorawrap,.np-glasswrap,.np-prismwrap,.vinyl) {
+.np-visual > :is(.np-aurorawrap,.np-prismwrap,.vinyl) {
   width: min(100%, var(--art-size));
   max-height: 100%;
 }
@@ -67,8 +67,21 @@
   color: #ffffffcf; font-size: 11px; letter-spacing: .04em;
   font-variant-numeric: tabular-nums; transition: opacity .25s;
 }
-.lyric-cue:empty, [data-browse="true"] .lyric-cue { opacity: 0 }
-.lyric-cue::before { content: ''; display: inline-block; border-radius: 50%; width: 5px; height: 5px; background: var(--glint); margin: 0 9px 2px 0; box-shadow: 0 0 7px var(--glint) }
+.lyric-cue:not([hidden]) {
+  display:flex; align-items:center; gap:10px; white-space:nowrap;
+  padding:8px 15px; border-radius:22px; background:#0d111c80; overflow:hidden;
+}
+[data-browse="true"] .lyric-cue { opacity: 0 }
+.lyric-cue b { display:flex; gap:5px; align-items:center }
+.lyric-cue i {
+  width:5px; height:5px; border-radius:50%; background:var(--glint); box-shadow:0 0 7px var(--glint);
+  opacity:calc(.26 + var(--dot,.8) * .74);
+  transform:translateY(calc((.5 - var(--dot,.5)) * 3px)) scale(calc(.68 + var(--dot,.5) * .59));
+}
+.lyric-cue::after {
+  content:''; position:absolute; inset:auto 10% 1px; height:1.5px; background:var(--glint);
+  opacity:.68; transform-origin:left; transform:scaleX(var(--rest-progress,0));
+}
 .nowplaying .np-titlerow { padding: 0; justify-content: space-between; gap: 8px }
 .nowplaying .np-title-actions { position: static; transform: none; flex: none; gap: 0 }
 .nowplaying .np-bigtitle {
@@ -115,9 +128,12 @@
 .nowplaying .lrc-line[data-distance="2"] { opacity: .41 }
 .nowplaying .lrc-line[data-distance="3"] { opacity: .37 }
 .nowplaying .lrc-line.active { opacity: 1; transform: none }
+.nowplaying .np-lyrics[data-snap] .lrc-line { transition:background-color .16s }
+.nowplaying [data-follow="spring"] .lrc-line.active .lrc-original { font-weight:600 }
+.nowplaying [data-follow="spring"] .np-lyrics:not([data-rest]) .lrc-line.active { transform:scale(1.055) }
 .nowplaying .lrc-line.active .lrc-original { text-shadow: 0 2px 10px #0d10202b }
 .nowplaying .lrc-line.active .lrc-unit:not([data-phase="sing"]) { text-shadow: none }
-.nowplaying .np-visual :is(.np-auroracover,.np-glasscard,.np-prismcover,.vinyl-label,.sleeve-cf-card):not(:has(img[src]))::before,
+.nowplaying .np-visual :is(.np-auroracover,.np-prismcover,.vinyl-label,.sleeve-cf-card):not(:has(img[src]))::before,
 .app .player .np-art:not(:has(img[src]))::before {
   content: "♫"; position: absolute; inset: 0; display: grid; place-items: center;
   background: radial-gradient(ellipse at 10% 5%,#547f96,transparent 70%),linear-gradient(140deg,#665a96,#24253d);
@@ -142,6 +158,14 @@
 }
 /* 只投射当前字的轮廓。外扩留给光晕，不改变正文尺寸、基线或受光前的字色。 */
 [data-lyric-light] .lrc-unit[data-phase="sing"] { text-shadow:none }
+@media (prefers-reduced-motion:no-preference) {
+  :is(.nowplaying,.pref-lyric-preview) [data-lyric-light]:not([data-lyric-light="off"]) .lrc-unit[data-phase="sing"],
+  .pref-lyric-preview:not([data-lyric-light="off"]) .lrc-unit[data-phase="sing"],
+  .record-preview .lrc-unit[data-phase="sing"] {
+    transform-origin:50% 76%;
+    transform:translateY(calc(var(--lift) - .054em * var(--sung,0))) scale(calc(1 + var(--sung,0) * .066));
+  }
+}
 [data-lyric-light="soft"] { --lyric-aura:.76 }
 [data-lyric-light="bright"] { --lyric-aura:1 }
 [data-lyric-light]:not([data-lyric-light="off"]) .lrc-unit[data-lit] {
@@ -173,6 +197,8 @@
   border-radius: 30px; background: #151825ba; border: 1px solid #ffffff20; backdrop-filter: blur(20px);
 }
 .lyric-tools { top: 2px; padding: 4px 8px; opacity: 0; color: #fffB; transition: opacity .22s }
+.lyric-tools { max-width:100%; width:max-content; flex-wrap:wrap; justify-content:center; border-radius:19px }
+.lyric-motion-choice { color:var(--glint) }
 .np-lyrics-wrap:hover .lyric-tools, .lyric-tools:focus-within { opacity: 1 }
 .lyric-tools button { padding: 6px 8px; border-radius: 20px }
 .lyric-tools button:hover, .lyric-tools [aria-pressed="true"] { color: #fff; background: #ffffff18 }
@@ -188,7 +214,9 @@
   .lyric-tools button { padding: 6px }
 }
 @media (prefers-reduced-motion: reduce) {
-  .nowplaying .lrc-line, .nowplaying .lrc-unit[data-phase] { transition: none; transform: none }
+  .nowplaying .lrc-line, .nowplaying .lrc-unit[data-phase] { transition: none; transform: none !important }
+  .lyric-cue i { transform:none; opacity:.85 }
+  .lyric-cue::after { display:none }
 }
 /* 影厅、莫奈、静止使用同一段逐字时间，单字绘制不受整行宽度或换行影响。 */
 .imm .fx-sung { --glint: #c4ecff; color: inherit; white-space: pre-wrap; overflow-wrap: anywhere }

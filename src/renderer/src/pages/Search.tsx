@@ -169,7 +169,7 @@ export default function Search(): React.JSX.Element {
             />
             {source === 'apple' && q.trim() && <button className="section-more" type="button"
               onClick={() => void openAppleMusic({search:q}).catch(() => usePlayer.setState({audioError:'无法打开 Apple Music，请检查播放方式'}))}>
-              在 Apple Music 搜索 ↗
+              在 Apple Music 搜索
             </button>}
             {q && (
               <button style={{ color: 'var(--text-3)', fontSize: 12 }} onClick={() => setQ('')}>

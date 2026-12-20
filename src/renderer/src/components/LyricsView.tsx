@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { liveAudioPlaying, liveAudioTime, usePlayer } from '../store'
+import { liveAudioPlaying, liveAudioTime, liveAudioSeeking, seekRevision, usePlayer } from '../store'
+import { continuousLine, followDuration, followFrames, followMode, FOLLOW_LABELS, nextFollow, restDot } from '../lyricMotion'
 import { activeLineIndex, fmtTime } from '../utils'
 import { lyricRestStart, lyricTiming } from '../lyricTiming'
 import { validClipStart } from '../platformPlayback'
@@ -109,6 +110,11 @@ function SyncedLyrics({ seek }: { seek: (time: number) => void }): React.JSX.Ele
   const [sizeValue, setSize] = usePreference('anc.lyric.px', '16')
   const size = Math.min(34, Math.max(12, Number(sizeValue) || 16))
   const cue = useRef<HTMLDivElement>(null)
+  const [followValue, setFollow] = usePreference('anc.lyric.follow', 'spring')
+  const [interlude] = usePreference('anc.lyric.interlude', 'yes')
+  const movement = followMode(followValue)
+  const glide = useRef(false)
+  const cancelMoves = useRef<() => void>(() => {})
   const [mode, setMode] = usePreference('anc.lyric.mode', 'sweep')
   const [translation, setTranslation] = usePreference('anc.lyric.translation', 'yes')
   const [light] = usePreference('anc.lyric.light', 'soft')
@@ -132,6 +138,8 @@ function SyncedLyrics({ seek }: { seek: (time: number) => void }): React.JSX.Ele
   const jump = useMemo(() => (t: number) => {
     window.clearTimeout(timeout.current)
     setBrowsing(false)
+    glide.current = false
+    cancelMoves.current()
     seek(t)
   }, [seek])
 
@@ -143,25 +151,45 @@ function SyncedLyrics({ seek }: { seek: (time: number) => void }): React.JSX.Ele
       return
     }
     const box = scroll.current
+    const hint = cue.current
+    const dots = Array.from(hint?.querySelectorAll<HTMLElement>('i') ?? [])
+    const counter = hint?.querySelector('span')
     const next = lyrics[active + 1]?.time
     const rest = lyricRestStart(lyrics[active], next)
     let lastSeconds = -1
+    // A preference change and seek can land in one React commit. The first paint
+    // has no preceding playback sample, so it must never start an animated step.
+    let sampled = false, lastTime = timeNow(), revision = seekRevision()
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     const paint = prepareSweep(box, light !== 'off')
     let frame = 0
     const draw = (): void => {
       const t = timeNow()
       const index = activeLineIndex(lyrics, t)
+      const serial = seekRevision()
+      const advancing = serial === revision && !liveAudioSeeking()
+      if (!advancing || t < lastTime - .015 || t > lastTime + .46) cancelMoves.current()
       if (index !== active) {
+        glide.current = sampled && continuousLine(active,index,lastTime,t,playing,advancing)
         setActive(index)
         return
       }
+      sampled = true
+      lastTime = t
+      revision = serial
       const seconds = next !== undefined && rest !== null && t >= rest ? Math.ceil(next - t) : 0
       if (seconds !== lastSeconds) {
         lastSeconds = seconds
         box?.toggleAttribute('data-rest', seconds > 0)
-        if (cue.current) cue.current.textContent = seconds > 0
+        hint?.toggleAttribute('hidden', !seconds || interlude==='no')
+        if (counter) counter.textContent = seconds > 0
           ? (active < 0 ? '前奏' : '间奏') + ' · ' + fmtTime(seconds)
           : ''
+      }
+      if (seconds > 0 && hint && interlude !== 'no' && next !== undefined && rest !== null && !reduced.matches) {
+        const elapsed = Math.max(0,t-rest), remaining = Math.max(0,next-t)
+        hint.style.setProperty('--rest-progress', (elapsed/Math.max(.001,next-rest)).toFixed(4))
+        dots.forEach((dot,i) => dot.style.setProperty('--dot',restDot(elapsed,remaining,i).toFixed(3)))
       }
       paint(t)
     }
@@ -177,7 +205,7 @@ function SyncedLyrics({ seek }: { seek: (time: number) => void }): React.JSX.Ele
     return usePlayer.subscribe((s, prev) => {
       if (s.currentTime !== prev.currentTime) draw()
     })
-  }, [lyrics, active, playing, sweep, duration, light])
+  }, [lyrics, active, playing, sweep, duration, light, interlude])
 
   useLayoutEffect(() => {
     const box = scroll.current
@@ -190,28 +218,32 @@ function SyncedLyrics({ seek }: { seek: (time: number) => void }): React.JSX.Ele
       motions.forEach(motion => motion.cancel())
       motions = []
     }
+    cancelMoves.current = stop
     const center = (smooth: boolean): void => {
       stop()
+      box.toggleAttribute('data-snap',!smooth)
       const top = row.offsetTop + (row.offsetHeight - box.clientHeight) / 2
       const from = box.scrollTop
       box.scrollTop = top
       const delta = box.scrollTop - from
       if (!smooth || Math.abs(delta) < 1 || Math.abs(delta) > box.clientHeight * .65) return
       const gap = (lyrics[active + 1]?.time ?? Infinity) - (lyrics[active]?.time ?? 0)
-      const ms = Math.min(480, gap * 650)
+      const ms = followDuration(movement,gap)
       if (ms < 100) return
+      const frames = followFrames(movement,delta)
       const rows = box.getElementsByClassName('lrc-line')
       for (let i = Math.max(active - 10, 0); i <= active + 10 && i < rows.length; i++) {
         const delay = Math.max(0, Math.min(5, (i - active) * Math.sign(delta) + 1)) * ms * .036
         motions.push(rows[i].animate(
-          [{ translate: '0 ' + delta + 'px' }, { translate: '0 0' }],
-          { duration: ms, delay, fill: 'backwards', easing: 'cubic-bezier(.2,.72,.2,1)' }
+          frames,
+          { duration: ms, delay, fill: 'backwards', easing: movement==='spring'?'linear':'cubic-bezier(.2,.72,.2,1)' }
         ))
       }
     }
     const last = previous.current
-    const animate = last !== null && Math.abs(active - last) === 1 &&
-      !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const animate = playing && glide.current && movement!=='fixed' && last !== null && active===last+1 &&
+      !document.body.classList.contains('perf-low') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    glide.current = false
     previous.current = active
     center(animate)
     let width = box.clientWidth
@@ -224,13 +256,13 @@ function SyncedLyrics({ seek }: { seek: (time: number) => void }): React.JSX.Ele
     })
     observer.observe(box)
     return () => { observer.disconnect(); stop() }
-  }, [lyrics, active, browsing, size, translated, sweep, duration])
+  }, [lyrics, active, browsing, size, translated, sweep, duration, movement, playing])
 
   const line = lyrics[active]
   const native = useMemo(() => line && lyricTiming(line).native, [line])
   const instrumental = lyrics.length === 1 && /纯音乐|純音樂/.test(lyrics[0].text)
   return (
-    <div className="np-lyrics-wrap" data-lyric-light={sweep ? light : 'off'} data-browse={browsing}
+    <div className="np-lyrics-wrap" data-follow={movement} data-lyric-light={sweep ? light : 'off'} data-browse={browsing}
       style={{ '--lyric-size': size + 'px' } as React.CSSProperties}>
       {!!lyrics.length && !instrumental && (
         <div className="lyric-tools">
@@ -238,6 +270,8 @@ function SyncedLyrics({ seek }: { seek: (time: number) => void }): React.JSX.Ele
             title={sweep ? '切换为整句高亮' : '开启逐字高亮'}>
             {sweep ? (line && !native ? '逐字 · 估算' : '逐字') : '整句'}
           </button>
+          <button type="button" className="lyric-motion-choice" onClick={()=>setFollow(nextFollow(movement))}
+            aria-label={'换行动画，当前'+FOLLOW_LABELS[movement]} title={'切换到'+FOLLOW_LABELS[nextFollow(movement)]+'换行'}>{FOLLOW_LABELS[movement]}</button>
           {hasTranslation && <button aria-pressed={translated} onClick={() => setTranslation(translated ? 'no' : 'yes')}>译文</button>}
           <span className="type-adjust">
             <button aria-label="缩小歌词" title="缩小歌词" disabled={size <= 12} onClick={() => setSize(String(size - 1))}>−</button>
@@ -260,7 +294,9 @@ function SyncedLyrics({ seek }: { seek: (time: number) => void }): React.JSX.Ele
             distance={Math.min(4, Math.abs(Math.max(0, active) - i) + Number(active < 0))}
             until={lyrics[i + 1]?.time ?? duration} sweep={sweep} translated={translated} onSeek={jump} />)}
         </div>}
-      {!!lyrics.length && !instrumental && <div className="lyric-cue" ref={cue} />}
+      {!!lyrics.length && !instrumental && <div className="lyric-cue" ref={cue} hidden>
+        <b aria-hidden="true"><i/><i/><i/></b><span/>
+      </div>}
       {browsing && <button className="lyric-return" onClick={follow}>回到当前歌词</button>}
     </div>
   )

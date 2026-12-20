@@ -4,6 +4,7 @@ import { delegatesApple, useAppleMode } from '../applePlayback'
 import { TrackCredits } from './TrackCredits'
 import LyricsView from './LyricsView'
 import { usePlayer, type ImmStyleKey } from '../store'
+import { recordStyle, RECORD_STYLES as STYLES } from '../../../shared/recordStyles'
 import type { NowPlayingStyle, Track } from '../types'
 import { coverKey, fmtTime, qualityIsHiRes, qualityLabel } from '../utils'
 import { PagePreview, RecordBackground, RecordStage, type RecordSlot } from './RecordStage'
@@ -55,14 +56,6 @@ const SongTitle = memo(function SongTitle({ title }: { title: string }) {
   return <div ref={ref} className="np-bigtitle" dir="auto" title={title}>{title}</div>
 })
 
-const STYLES: { key: NowPlayingStyle; label: string }[] = [
-  { key: 'vinyl', label: '黑胶' },
-  { key: 'glass', label: '玻璃' },
-  { key: 'aurora', label: '极光' },
-  { key: 'prism', label: '棱镜' },
-  { key: 'sleeve', label: '唱片墙' }
-]
-
 /** 全屏沉浸各档：从注册表派生，不在这里手抄一份（v2.10.85）
     加第 10 档只丢一个文件进 styles/，这里自动跟上，顺序与歌词样式面板一致 */
 const IMM_STYLES: { key: ImmStyleKey; label: string }[] = STYLE_ORDER.map((k) => ({
@@ -75,7 +68,7 @@ function recordCover(item: Track) {
   return item.coverId || item.coverGuid || item.album?.coverId || item.album?.coverGuid || coverKey(item)
 }
 
-/** 普通播放页的五种封面效果共享同一套队列、歌词和控制。 */
+/** 普通播放页的封面效果共享同一套队列、歌词和控制。 */
 export default function NowPlaying(): React.JSX.Element {
   const queue = usePlayer((s) => s.queue)
   const index = usePlayer((s) => s.index)
@@ -92,9 +85,7 @@ export default function NowPlaying(): React.JSX.Element {
   const setImmersiveStyle = usePlayer((s) => s.setImmersiveStyle)
   const setImmersive = usePlayer((s) => s.setImmersive)
   const mode = usePlayer((s) => s.mode)
-  // 星云已取消：老配置里的 nebula 回退到黑胶
-  const rawStyle = usePlayer((s) => s.config.nowPlayingStyle ?? 'vinyl') as string
-  const style = STYLES.find(s => s.key === rawStyle)?.key ?? 'vinyl'
+  const style = usePlayer(s => recordStyle(s.config.nowPlayingStyle))
   const openCtx = usePlayer((s) => s.openCtx)
   const playOrder = usePlayer((s) => s.playOrder)
   const volume = usePlayer((s) => s.volume)
@@ -158,7 +149,7 @@ export default function NowPlaying(): React.JSX.Element {
               items: STYLES.map(s => ({
                 key: s.key,
                 label: s.label,
-                preview: expanded => <PagePreview kind={s.key} cover={cover} slots={cfSlots} expanded={expanded} />
+                preview: active => <PagePreview kind={s.key} cover={cover} slots={cfSlots} demonstrate={active} />
               })),
               current: style,
               onPick: (k) => void patchConfig({ nowPlayingStyle: k as NowPlayingStyle })
@@ -181,7 +172,7 @@ export default function NowPlaying(): React.JSX.Element {
               }
             }
           ]}
-          tip="悬停预览动效 · 拖动顶部移动面板 · 双击顶部复位"
+          tip="悬停时在卡片内预览 · 拖动顶部移动面板 · 双击顶部复位"
         />
         <div className="np-top-right">
           <div className="np-winbtns">
@@ -252,7 +243,7 @@ export default function NowPlaying(): React.JSX.Element {
           {/* 播放控制：进度 + 播放模式 / 上一首 / 播放暂停 / 下一首 */}
           <div className="np-controls">
             <div className="np-progress">
-              {official ? <button type="button" className="np-time" onClick={toggle}>在 Apple Music 播放 ↗</button> : <NpProgress seek={seek} />}
+              {official ? <button type="button" className="np-time" onClick={toggle}>{appleMode === 'browser' ? 'Apple Music ↗' : '内置 Apple Music'}</button> : <NpProgress seek={seek} />}
             </div>
             <div className="np-ctrl-btns">
               <PlayModeButton className="np-ctrl np-ctrl-side" size={17} />

@@ -20,6 +20,7 @@ const bounded=()=>{
 
 export async function testPicker({usePlayer,settle,frame,keys}) {
   const state=usePlayer.getState
+  const pages=['vinyl','aurora','prism','sleeve','mist','spectrum','fluid','echo']
   const original=state().config
   const queue=state().queue
   window.fn.patchConfig=async patch=>({ok:true,data:{...state().config,...patch}})
@@ -58,7 +59,7 @@ export async function testPicker({usePlayer,settle,frame,keys}) {
   }
   await open()
   const cards=[...document.querySelectorAll('.np-fx-chip')]
-  check(cards.length===keys.length+5,'card total')
+  check(cards.length===keys.length+pages.length,'card total')
   const handle=$('.np-fx-handle')
   check(document.activeElement===handle,'opening focus')
   const tab=(node,shiftKey)=>node.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey,bubbles:true,cancelable:true}))
@@ -68,10 +69,10 @@ export async function testPicker({usePlayer,settle,frame,keys}) {
   check(document.activeElement===handle,'forward focus')
   $('.np-fx-scroll').scrollTop=0
   const pictures=()=>[...document.querySelectorAll('.np-fx-chip [data-player-cover] img')]
-  await waitFor(()=>pictures().filter(img=>img.naturalWidth).length===5,'cover')
+  await waitFor(()=>pictures().filter(img=>img.naturalWidth).length===pages.length,'cover')
   check([...document.querySelectorAll('.np-fx-chip .record-lines strong')].every(line=>
     line.textContent.trim()===$('.np-right .lrc-line.active .lrc-original').textContent.trim()),'active lyric')
-  check(new Set([...document.querySelectorAll('.np-fx-chip .record-stage')].map(s=>s.dataset.stage)).size===5,'shared scenes')
+  check(new Set([...document.querySelectorAll('.np-fx-chip .record-stage')].map(s=>s.dataset.stage)).size===pages.length,'shared scenes')
   for(const card of cards){
     const title=card.querySelector('.np-fx-chip-label')
     const art=card.querySelector('.np-fx-swatch').getBoundingClientRect()
@@ -81,25 +82,26 @@ export async function testPicker({usePlayer,settle,frame,keys}) {
     check(Math.abs(t.left+t.width/2-art.left-art.width/2)<=1 &&
       t.width<=art.width+1 && art.height>40 && t.top>=art.bottom-1,'label '+title.textContent)
   }
+  check(panel().width <= 641 && rect('.np-fx-group[data-group=page] .np-fx-chip').width <= 153,'compact previews')
   await shot('styles')
-  for (const card of cards.slice(0,5)){
+  for(const card of cards){
+    card.scrollIntoView({block:'nearest'})
+    await settle(28)
     const kind=card.dataset.key
     const box=card.getBoundingClientRect()
     await pointer('hover',box.x+box.width/2,box.y+box.height/2)
-    if(innerWidth>=570){
-      await waitFor(()=>$('.np-fx-zoom .record-stage')?.dataset.stage===kind,'hover '+kind)
-      check($('.np-fx-zoom .record-stage').dataset.running==='1' && !state().playing,'paused preview '+kind)
-      await settle(260)
-      const z=rect('.np-fx-zoom')
-      check(z.top>=box.bottom && z.bottom<=panel().bottom && z.left>=panel().left && z.right<=panel().right,
-        'hover bounds '+kind)
-      check(!state().immersive && state().config===original,'hover wrote settings')
-      await shot('zoom'+kind)
-    }
+    const stage=card.querySelector('.record-stage')
+    if(stage) await waitFor(()=>stage.dataset.running==='1','inline preview '+kind)
+    await settle(stage?420:70)
+    const after=card.getBoundingClientRect()
+    check(!$('.np-fx-zoom') && after.width===box.width && after.height===box.height && after.x===box.x && after.y===box.y,'hover resized '+kind)
+    check(!state().playing && !state().immersive && state().config===original,'hover changed playback '+kind)
+    if(stage) await shot('inline'+kind)
   }
+  $('.np-fx-scroll').scrollTop=0
   await pointer('hover',9,15)
   await settle(100)
-  check(!$('.np-fx-zoom'),'hover recovery')
+  check(!$('.np-fx-zoom') && !$('.np-fx-chip .record-stage[data-running="1"]'),'hover recovery')
   const at=panel()
   await drag(innerWidth-2,innerHeight-2)
   check(panel().x>at.x+5 || panel().y>at.y+5,'position changed')
@@ -135,7 +137,7 @@ export async function testPicker({usePlayer,settle,frame,keys}) {
   key('Escape')
   await settle(60)
   check(!isOpen() && document.activeElement===$('.np-fx-btn'),'escape')
-  for (const style of ['glass','aurora','prism','sleeve','vinyl']) {
+  for (const style of [...pages.slice(1),'vinyl']) {
     await open()
     const s='.np-fx-group[data-group="page"] [data-key="'+style+'"]'
     $(s).scrollIntoView({block:'nearest'})
@@ -177,10 +179,10 @@ export async function testPicker({usePlayer,settle,frame,keys}) {
   }
   await open()
   usePlayer.setState({index:1})
-  await waitFor(()=>pictures().filter(img=>img.naturalWidth&&img.src.includes('art-1')).length===5,'song change')
+  await waitFor(()=>pictures().filter(img=>img.naturalWidth&&img.src.includes('art-1')).length===pages.length,'song change')
   usePlayer.setState({index:-1,queue:[]})
   await settle(145)
-  check(!pictures().length && document.querySelectorAll('.np-fx-chip [data-player-cover]').length===5,'missing cover')
+  check(!pictures().length && document.querySelectorAll('.np-fx-chip [data-player-cover]').length===pages.length,'missing cover')
   await shot('empty')
   $('.np-fx-exit').click()
   usePlayer.setState({index:0,queue,config:original})

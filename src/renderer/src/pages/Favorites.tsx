@@ -152,7 +152,7 @@ function Shelf({source}: {source: PlatformSource}) {
       <button className="btn btn-primary" type="submit" disabled={loading || !input.trim()}>{syno ? '设为喜欢歌单' : playlist ? '更换歌单' : '关联歌单'}</button>
       {playlist && <button className="btn btn-ghost" type="button" disabled={loading} onClick={() => bind('')}>解除关联</button>}
     </form>}
-    {tab === 'account' && source === 'apple' && <button className="btn btn-primary" onClick={() => void openAppleMusic('library').catch(() => setMessage('无法打开 Apple Music 资料库'))}>打开官方资料库 ↗</button>}
+    {tab === 'account' && source === 'apple' && <button className="btn btn-primary" onClick={() => void openAppleMusic('library').catch(() => setMessage('无法打开 Apple Music 资料库'))}>打开 Apple Music 资料库</button>}
     {!linked && tab === 'account' && source !== 'apple' && <button className="btn btn-ghost" onClick={() => navigate({name:'settings'})}>登录{title}</button>}
     {notice && <div role="status" className="likes-notice">{notice}
       {canRead && <button className="ac-link" onClick={reload}>重试</button>}

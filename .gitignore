@@ -6,6 +6,7 @@ dist/
 dev-shot.png
 .DS_Store
 build/stage-notices/
+build/apple-player/
 
 .tools/
 .tmp/

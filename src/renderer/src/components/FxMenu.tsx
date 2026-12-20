@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { GripHorizontal, X } from 'lucide-react'
 import { useOverlayLayer } from '../hooks/overlayStack'
 import { usePanelDrag } from '../hooks/usePanelDrag'
@@ -8,7 +8,7 @@ export type FxItem = {
   key: string
   label: string
   swatch?: string
-  preview?: (expanded: boolean) => ReactNode
+  preview?: (active: boolean) => ReactNode
 }
 
 export type FxGroup = {
@@ -29,18 +29,10 @@ type Props = {
 export default function FxMenu({ groups, current, tip }: Props): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [hover, setHover] = useState<string | null>(null)
-  const [zoom, setZoom] = useState<string | null>(null)
-  useEffect(() => {
-    if (!open) setHover(null)
-    setZoom(null)
-    if (!hover || !open) return
-    const timer = window.setTimeout(() => setZoom(hover), 320)
-    return () => window.clearTimeout(timer)
-  }, [hover, open])
-  const enlarged = hover && zoom === hover ? groups[0].items.find(item => item.key === zoom) : undefined
   const trigger = useRef<HTMLButtonElement>(null)
   const { panel, handle } = usePanelDrag(open)
   const close = (): void => {
+    setHover(null)
     setOpen(false)
     trigger.current?.focus({ preventScroll: true })
   }
@@ -74,7 +66,7 @@ export default function FxMenu({ groups, current, tip }: Props): React.JSX.Eleme
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label="特效"
-        onClick={() => setOpen(!open)}
+        onClick={() => open ? close() : setOpen(true)}
       >
         <span className="np-fx-glyph" aria-hidden="true">
           <svg viewBox="0 0 22 14" width="21" height="13" fill="none" stroke="currentColor" strokeWidth="1.7">
@@ -120,13 +112,13 @@ export default function FxMenu({ groups, current, tip }: Props): React.JSX.Eleme
                       data-key={it.key}
                       aria-pressed={g.current === it.key}
                       className={'np-fx-chip has-swatch' + (g.current === it.key ? ' on' : '')}
-                      onPointerEnter={e => { if (it.preview && e.pointerType === 'mouse' && !e.buttons) setHover(it.key) }}
+                      onPointerEnter={e => { if (it.preview && e.pointerType === 'mouse' && !e.buttons) setHover(g.key + '/' + it.key) }}
                       onPointerLeave={() => setHover(null)}
-                      onFocus={e => { if (it.preview && e.currentTarget.matches(':focus-visible')) setHover(it.key) }}
+                      onFocus={e => { if (it.preview && e.currentTarget.matches(':focus-visible')) setHover(g.key + '/' + it.key) }}
                       onBlur={() => setHover(null)}
                       onClick={() => { g.onPick(it.key); close() }}
                     >
-                      {it.preview ? <span className="np-fx-swatch">{it.preview(false)}</span> :
+                      {it.preview ? <span className="np-fx-swatch">{it.preview(hover === g.key + '/' + it.key)}</span> :
                         <i className="np-fx-swatch" style={{ background: it.swatch }} aria-hidden="true" />}
                       <span className="np-fx-chip-label">{it.label}</span>
                     </button>
@@ -136,9 +128,6 @@ export default function FxMenu({ groups, current, tip }: Props): React.JSX.Eleme
             ))}
             {tip ? <p className="np-fx-tip">{tip}</p> : null}
           </div>
-          {enlarged?.preview && <div key={enlarged.key} className="np-fx-zoom" aria-hidden="true">
-            {enlarged.preview(true)}
-          </div>}
         </div>
       </>}
     </div>

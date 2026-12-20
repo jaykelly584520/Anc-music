@@ -4,7 +4,7 @@ copyright: Copyright © 2026 有朝｜設計事務所
 afterPack: scripts/clean-package.cjs
 directories:
   buildResources: build
-  output: dist-exe290
+  output: dist-exe291
 electronDist: node_modules/electron/dist
 files:
   - out/**
@@ -15,6 +15,14 @@ electronLanguages:
   - zh-CN
   - en-US
 extraResources:
+  - from: build/apple-player
+    to: apple-player
+    filter:
+      - AncApple.exe
+      - Microsoft.Web.WebView2.Core.dll
+      - WebView2Loader.dll
+      - LICENSE.txt
+      - NOTICE.txt
   - from: build/stage-notices
     to: lyrics
   - from: build/icon.ico

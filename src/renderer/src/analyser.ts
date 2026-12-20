@@ -230,6 +230,10 @@ export function readAudioBands(): AudioBands {
  *
  * `out` 由调用方复用，避免每帧 new 一个数组。
  */
+export function stageBinHz(): number {
+  return analyser ? analyser.context.sampleRate / analyser.fftSize : 0
+}
+
 export function readStageSpectrum(): Uint8Array<ArrayBuffer> | null {
   return analyser && bandRaw ? bandRaw : null
 }

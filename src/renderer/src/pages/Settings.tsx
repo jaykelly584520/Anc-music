@@ -114,6 +114,8 @@ function Lyrics(): React.JSX.Element {
   const presentation = usePlayer(s => s.immersiveTuning[style]?.presentation ?? 'motion')
   const { refetchLyric, setLyricSourceMode, setImmersiveTuning } = usePlayer.getState()
   const [mode, setMode] = usePreference('anc.lyric.mode', 'sweep')
+  const [follow, setFollow] = usePreference('anc.lyric.follow', 'spring')
+  const [rest, setRest] = usePreference('anc.lyric.interlude', 'yes')
   const [light, setLight] = usePreference('anc.lyric.light', 'soft')
   const [translation, setTranslation] = usePreference('anc.lyric.translation', 'yes')
   const [px, setPx] = usePreference('anc.lyric.px', '16')
@@ -148,9 +150,15 @@ function Lyrics(): React.JSX.Element {
       <Row name="高亮方式" hint={mode === 'sweep' ? '缺少逐字时间时，根据整句时长估算。' : '唱到这一句时整行点亮。'}>
         <Choices name="高亮方式" value={mode} options={[[ 'sweep', '逐字' ], [ 'line', '整句' ]]} change={setMode} />
       </Row>
-      {mode === 'sweep' && <Row name="逐字柔光" hint="微光随歌声移动，在字尾淡出。">
-        <Choices name="逐字柔光" value={light} options={[[ 'off', '关闭' ], [ 'soft', '轻柔' ], [ 'bright', '明亮' ]]} change={setLight} />
+      {mode === 'sweep' && <Row name="逐字浮光" hint="高亮沿歌词移动，长音轻轻上浮，字尾留有余光。">
+        <Choices name="逐字浮光" value={light} options={[[ 'off', '关闭' ], [ 'soft', '轻柔' ], [ 'bright', '明亮' ]]} change={setLight} />
       </Row>}
+      <Row name="换行动画" hint="连续演唱时跟随，拖动进度或点选歌词时立即定位。">
+        <Choices name="换行动画" value={follow} options={[[ 'spring', '弹性' ], [ 'glide', '平滑' ], [ 'fixed', '即时' ]]} change={setFollow} />
+      </Row>
+      <Row name="前奏与间奏" hint="在较长的停顿中显示律动光点和下一句倒计时。">
+        <Switch name="前奏与间奏" checked={rest!=='no'} change={v=>setRest(v?'yes':'no')} />
+      </Row>
       <Row name="歌词字号">
         <div className="pref-size">
           <button aria-label="缩小歌词" disabled={size <= 12} onClick={() => setPx(String(size - 1))}>−</button>

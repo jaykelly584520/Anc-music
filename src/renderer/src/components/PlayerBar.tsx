@@ -96,7 +96,7 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
       {(track.sourcePlatform === 'apple' || official) && (
         <button
           type="button" className="np-apple-link" aria-label="在 Apple Music 中打开"
-          title="在 Apple Music 网页播放器中打开这首歌"
+          title={appleMode === 'browser' ? '在浏览器中打开 Apple Music' : '在内置 Apple Music 中打开这首歌'}
           onClick={async () => {
             try {
               await openAppleMusic(track)
@@ -109,7 +109,7 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
         >
           <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor"
             strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M4 12l8-8M5 4h7v7" />
+            <path d={appleMode === 'browser' ? 'M4 12l8-8M5 4h7v7' : 'M5 2.5 13 8l-8 5.5z'} />
           </svg>
         </button>
       )}
@@ -174,7 +174,7 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
         >
           <IconQueue />
         </button>
-        {official ? <button type="button" className="progress-row apple-delegated" onClick={toggle}>Apple Music ↗</button> : <PbProgress seek={seek} />}
+        {official ? <button type="button" className="progress-row apple-delegated" onClick={toggle}>{appleMode === 'browser' ? 'Apple Music ↗' : 'Apple Music'}</button> : <PbProgress seek={seek} />}
         {track && (
           <button
             className="icon-btn"

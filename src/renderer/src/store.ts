@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { delegatesApple, openAppleMusic } from './applePlayback'
+import { stopApplePanel } from './applePanel'
 import { backgroundUrl } from './backgroundUrl'
 import { api, primeLibrary, resetLibraryCache, type LibrarySeed } from './api'
 import type { AppConfig, AudioSpec, LrcLine, LyricSourceMode, Route, Track, User } from './types'
@@ -771,6 +772,9 @@ audio.crossOrigin = 'anonymous'
  * 直接用 `audio.currentTime` 就没有这些问题：它是浏览器根据音频硬件时基算出来的，
  * 读一次是纯取值（不触发重排），60fps 每帧读完全没问题。
  */
+let seekGeneration = 0
+/** 播放位置跳转时，动效直接定位，连续播放才做过渡。 */
+export const seekRevision = (): number => seekGeneration
 export const liveAudioTime = (): number => (audio ? audio.currentTime : 0)
 export const liveAudioSeeking = (): boolean => Boolean(audio?.seeking)
 
@@ -1615,6 +1619,7 @@ function disconnectNas(config: AppConfig): void {
 /** 播放尝试及其重试都只属于当前操作，包括同一首歌被连续选择的情形。 */
 function playAssigned(retries = 0): void {
   if (assignedRequest !== audioRequest) return
+  stopApplePanel()
   playIntent = audioRequest
   const revision = ++transportRevision
   pausing = false
@@ -1649,6 +1654,12 @@ function playAssigned(retries = 0): void {
   attempt(retries)
 }
 
+export function pauseForApple(): void {
+  const state = usePlayer.getState()
+  if (state.playing || state.pendingPlay || !audio.paused) pausePlayback(80)
+  if (state.source === 'spotify') void window.fn.platforms.spotify?.('close').catch(() => {})
+}
+
 function pausePlayback(ms: number): void {
   playIntent = -1
   const revision = ++transportRevision
@@ -1670,6 +1681,7 @@ function pausePlayback(ms: number): void {
 
 function loadTrack(track: Track | undefined, autoplay: boolean, startAt = 0, userAction = true): void {
   if (!track) return
+  if (autoplay && !delegatesApple(track)) stopApplePanel()
   cancelPlaybackSave()
   const handoff = xHandoffGuard
   xHandoffGuard = false
@@ -2635,6 +2647,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
 
   seek(t) {
     if (!Number.isFinite(t)) return
+    seekGeneration++
     /* v2.11.1：手动拖进度条就放弃这次叠化 —— 不然入声还在放，接力定时器会把歌提前切走 */
     if (xActive || xHandoffGuard || xPending) cancelCrossfade()
     const end = assignedRequest === audioRequest && Number.isFinite(audio.duration) && audio.duration > 0
@@ -2771,10 +2784,8 @@ export const usePlayer = create<PlayerState>((set, get) => ({
   // 只有确认切换才进入这里。先取消旧取流、淡入淡出、补池、歌词和延迟续播。
   setSource(s, seed) {
     if (!canSwitchSource(s) || get().source === s || (seed && seed.source !== s)) return
-    // 只有内置的 Apple Music 播放窗口归 Anc 管理。系统浏览器不受影响。
-    if (get().source === 'apple' || get().queue[get().index]?.sourcePlatform === 'apple') {
-      void window.fn.platforms.stopApplePlayback?.().catch(() => {})
-    }
+    // 即使从其他音源的账号设置进入，切源时也要停止内置播放器。
+    stopApplePanel()
     if (get().source === 'spotify') void window.fn.platforms.spotify?.('close').catch(() => {})
     stopPlaybackSession()
     applySource(s)

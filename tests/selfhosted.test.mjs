@@ -28,8 +28,15 @@ async function setup(t, id, handler, extra = {}) {
       res.end(JSON.stringify(result || {}))
     }
   })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
+  // On machines with a low dynamic TCP range, port 0 may pick a port that fetch forbids.
+  const restricted = new Set([1719,1720,1723,2049,3659,4045,5060,5061,6000,6566,6665,6666,6667,6668,6669,6697,10080])
+  for (let attempt=0; ; attempt++) {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    if (!restricted.has(server.address().port)) break
+    await new Promise(resolve=>server.close(resolve))
+    if (attempt>=7) throw Error('No fetch-compatible test port available')
+  }
   t.after(() => { server.close(); server.closeAllConnections() })
   const data = new Map()
   servers.initServers(data)

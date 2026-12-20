@@ -3,6 +3,7 @@ import { liveAudioPlaying, liveAudioTime, usePlayer } from '../store'
 import { lyricTiming } from '../lyricTiming'
 import type { LrcLine } from '../types'
 import { lyricLight, stickToPrevious } from '../lyricLight'
+import { sungEmphasis } from '../lyricMotion'
 
 // 由普通播放页与特效共用。保留时间片之间的停顿，行内折行不改变字的点亮顺序。
 export function prepareSweep(box: HTMLElement | null, light = false): (t: number) => void {
@@ -37,6 +38,8 @@ export function prepareSweep(box: HTMLElement | null, light = false): (t: number
       const phase = p === 0 ? 'wait' : p === 1 ? 'done' : 'sing'
       if (phase !== unit.el.dataset.phase) unit.el.dataset.phase = phase
       if (phase === 'sing') {
+        const emphasis = unit.voiced ? sungEmphasis(p,unit.end-unit.start) : 0
+        unit.el.style.setProperty('--sung', emphasis.toFixed(3))
         unit.el.style.setProperty('--fill', (p * 136 - 18).toFixed(2) + '%')
         const lift = Math.sin(Math.PI * p) ** 2 * Math.min(1, (unit.end - unit.start) * 1.8)
         unit.el.style.setProperty('--lift', (-0.085 * lift).toFixed(4) + 'em')

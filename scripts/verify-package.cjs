@@ -23,7 +23,8 @@ assert(files.length>20)
 for(const file of files) assert(fs.readFileSync(file).equals(read(file)),file)
 const main = read('out/main/index.js').toString()
 const bridge = read('out/preload/index.js').toString()
-for (const term of ['nas:audio-spec','update:changed','platforms:apple-open','platforms:apple-stop']) {
+for (const term of ['nas:audio-spec','update:changed','platforms:apple-open','platforms:apple-stop',
+    'platforms:apple-state','platforms:apple-bounds','platforms:apple-command']) {
   assert(main.includes(term) && bridge.includes(term),term)
 }
 assert(main.includes('folium-qishui-1.0.2'))
@@ -43,14 +44,17 @@ for (const [filename,bytes] of Object.entries(archive)){
   assert(!/(?:^|\/)\.|\.bak$|\.orig$|\/node_modules|\.(?:pfx|dpapi|key|sqlite|log)$/.test(filename),filename)
   assert(fs.readFileSync(filename).equals(bytes),filename)
 }
-for(const file of ['src/main/index.ts','src/preload/index.ts','vendor/folium-qishui-1.0.2/qishui/index.cjs',
+for(const file of ['src/main/index.ts','src/main/platforms/appleNative/ApplePlayer.cs','scripts/build-apple.mjs','src/preload/index.ts','vendor/folium-qishui-1.0.2/qishui/index.cjs',
                   'vendor/folium-qishui-1.0.2/sources-0.8.2.zip','src/renderer/src/App.tsx']) assert(archive[file], file)
 const installer = path.join(folder,name+'-'+version+'-安装包.exe')
 const digest = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')
 const installed = process.argv[2]
-for(const file of [name+'.exe','resources/app.asar','resources/ffmpeg.exe','resources/icon.ico','resources/lyrics/stage-source.zip','resources/lyrics/qishui/NOTICE.md']){
+for(const file of [name+'.exe','resources/app.asar','resources/ffmpeg.exe',
+  ...['AncApple.exe','Microsoft.Web.WebView2.Core.dll','WebView2Loader.dll','LICENSE.txt','NOTICE.txt'].map(f=>'resources/apple-player/'+f),
+  'resources/icon.ico','resources/lyrics/stage-source.zip','resources/lyrics/qishui/NOTICE.md']){
   const packed = path.join(root,file)
   assert(fs.statSync(packed).size>0,file)
+  if (file.startsWith('resources/apple-player/')) assert.equal(digest(packed),digest(path.join('build/apple-player',path.basename(file))),file)
   if(installed) assert.equal(digest(path.join(installed,file)),digest(packed),file)
 }
 assert(fs.statSync(installer).size > 100000000)

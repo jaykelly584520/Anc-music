@@ -1,8 +1,14 @@
 import type { Track } from './types'
 import { preference, usePreference } from './usePreference'
 import { appleMusicUrl } from './utils'
+import { stopApplePanel } from './applePanel'
 
 const key = 'anc.apple.playback'
+let lastApplePage: string | undefined
+export async function retryAppleMusic(): Promise<void> {
+  const res = await window.fn.platforms.openApple(lastApplePage)
+  if (!res?.ok) throw new Error('无法加载 Apple Music')
+}
 export const useAppleMode = () => usePreference(key, 'window')
 export const useAppleRegion = () => usePreference('anc.apple.region', 'cn')
 export const appleRegion = () => preference('anc.apple.region', 'cn') === 'tw' ? 'tw' : 'cn'
@@ -21,6 +27,8 @@ export async function openAppleMusic(target: Track | 'home' | 'library' | 'login
     : /^[1-9]\d*$/.test(target.albumId) ? base + 'album/' + target.albumId
     : base
   const external = preference(key, 'window') === 'browser'
+  if (external) stopApplePanel()
+  else lastApplePage = url
   const res = await (external ? window.fn.app.openExternal(url) : window.fn.platforms.openApple(url))
   if (!res?.ok) throw new Error(res?.msg || '无法打开 Apple Music，请稍后重试')
 }

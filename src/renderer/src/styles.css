@@ -2228,45 +2228,6 @@ body {
   }
 }
 
-/* --- 玻璃悬浮 --- */
-
-.np-glasswrap {
-  width: min(58vh, 42vw, 100%);
-  max-width: 700px;
-  aspect-ratio: 1;
-  display: grid;
-  place-items: center;
-}
-
-.np-glasscard {
-  position: relative;
-  width: 92%;
-  aspect-ratio: 1;
-  border-radius: 26px;
-  overflow: hidden;
-  background: var(--cover-ph);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow:
-    0 40px 90px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-  animation: floatY 6s ease-in-out infinite;
-}
-
-.np-glasscard img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.np-glassgloss {
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(155deg, rgba(255, 255, 255, 0.28) 0%, transparent 34%),
-    radial-gradient(120% 60% at 50% 118%, rgba(255, 255, 255, 0.16), transparent 60%);
-  pointer-events: none;
-}
-
 @keyframes floatY {
   0%,
   100% {
@@ -2480,7 +2441,6 @@ body {
   -webkit-backdrop-filter: none !important;
 }
 
-.perf-low .np-glasscard,
 .perf-low .vinyl-disc,
 .perf-low .aurora {
   animation: none !important;
@@ -4031,7 +3991,7 @@ body {
 }
 
 /* v2.10.12：中央封面强制铺满裁切——NAS 返回的封面常带白边/非正方形，
-   玻璃/极光/棱镜都有此规则，唱片墙此前漏掉导致图片显示不全、露出白边 */
+   极光/棱镜都有此规则，唱片墙此前漏掉导致图片显示不全、露出白边 */
 .sleeve-center-card img {
   width: 100%;
   height: 100%;
@@ -7746,23 +7706,6 @@ body {
   background: linear-gradient(112deg, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0.2) 26%, transparent 52%);
 }
 
-/* ---------- 4. 玻璃风格页：卡片外圈再加一层「厚玻璃边」 ---------- */
-.np-glasscard {
-  border-radius: 30px;
-  border: 1px solid rgba(255, 255, 255, 0.26);
-  box-shadow:
-    0 54px 120px rgba(0, 0, 0, 0.66),
-    0 0 0 8px rgba(255, 255, 255, 0.03),
-    0 0 60px rgba(139, 92, 246, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-.np-glassgloss {
-  background:
-    linear-gradient(148deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 22%, transparent 42%),
-    linear-gradient(20deg, transparent 58%, rgba(255, 255, 255, 0.14) 88%, rgba(255, 255, 255, 0.2)),
-    radial-gradient(90% 60% at 50% 120%, rgba(77, 163, 255, 0.16), transparent 62%);
-}
-
 /* 减少动效偏好：取消翻页过渡的位移观感（动画由 JS 触发，这里只兜底 CSS 部分） */
 @media (prefers-reduced-motion: reduce) {
   .sleeve-center-card::after {
@@ -7899,11 +7842,6 @@ body {
   max-width: 860px;
 }
 
-/* 玻璃：卡片就是封面本体 */
-.nowplaying .np-glasscard {
-  width: var(--np-art);
-}
-
 /* 极光 */
 .nowplaying .np-auroracover {
   width: var(--np-art);
@@ -7934,7 +7872,7 @@ body {
 }
 
 /* ==================================================================
- * v2.10.48 · 唱臂重做 + 玻璃/极光/棱镜三页视觉进化
+ * v2.10.48 · 唱臂重做 + 极光/棱镜三页视觉进化
  * ================================================================== */
 
 /* 唱臂：随封面尺寸等比缩放，支点贴盘面右上方外沿 */
@@ -7953,63 +7891,6 @@ body {
 
 .nowplaying .tonearm[data-playing='1'] .tonearm-rot {
   transform: rotate(0deg);
-}
-
-/* ---------- 玻璃：厚玻璃板 + 折射内环 + 地面反光 ---------- */
-.nowplaying .np-glasswrap {
-  position: relative;
-  display: grid;
-  place-items: center;
-  perspective: 1400px;
-}
-
-.nowplaying .np-glassslab {
-  position: absolute;
-  width: calc(var(--np-art) * 1.14);
-  aspect-ratio: 1;
-  border-radius: 34px;
-  background:
-    linear-gradient(158deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.04) 38%, rgba(120, 150, 255, 0.16)),
-    linear-gradient(20deg, rgba(120, 150, 255, 0.14), transparent 50%);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow:
-    0 40px 90px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.45);
-  transform: translate(-30%, -26%) scale(0.94);
-  opacity: 0.28;
-  filter: blur(26px);
-  pointer-events: none;
-}
-
-.nowplaying .np-glasscard {
-  border-radius: 26px;
-  box-shadow:
-    0 48px 96px rgba(0, 0, 0, 0.62),
-    0 0 70px rgba(130, 160, 255, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5);
-}
-
-.nowplaying .np-glassrim {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.46),
-    inset 0 18px 30px rgba(255, 255, 255, 0.2),
-    inset 14px 0 34px rgba(120, 200, 255, 0.18),
-    inset -14px 0 34px rgba(255, 130, 200, 0.16),
-    inset 0 -30px 56px rgba(0, 0, 0, 0.42);
-  pointer-events: none;
-}
-
-.nowplaying .np-glassfloor {
-  position: absolute;
-  bottom: -10%;
-  width: 76%;
-  height: 18%;
-  background: radial-gradient(52% 52% at 50% 50%, rgba(140, 165, 255, 0.3), transparent 72%);
-  filter: blur(20px);
-  pointer-events: none;
 }
 
 /* ---------- 极光：流动光带 + 封面丝光 + 地面辉光 ---------- */
@@ -8189,27 +8070,6 @@ body {
 .perf-low .np-prism-spark {
   animation: none !important;
 }
-/* v2.10.48 · 收尾：玻璃镜面/棱镜锐环/极光封面咬光 */
-.nowplaying .np-glasscard::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  border: 1px solid rgba(255, 255, 255, 0.34);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  pointer-events: none;
-}
-
-.nowplaying .np-glasscard::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(136deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.04) 24%, rgba(255, 255, 255, 0) 42%);
-  mix-blend-mode: screen;
-  pointer-events: none;
-}
-
 .nowplaying .np-prism-spectrum::after {
   content: '';
   position: absolute;
@@ -8228,37 +8088,6 @@ body {
     0 0 0 1px rgba(255, 255, 255, 0.08),
     0 0 64px rgba(64, 220, 200, 0.28),
     0 0 120px rgba(140, 120, 255, 0.22);
-}
-.nowplaying .np-glassreflection {
-  position: absolute;
-  top: calc(50% + var(--np-art) / 2 + 2px);
-  left: 50%;
-  width: var(--np-art);
-  height: calc(var(--np-art) * 0.52);
-  transform: translateX(-50%) scaleY(-1);
-  border-radius: 26px;
-  overflow: hidden;
-  opacity: 0.22;
-  filter: blur(4px) saturate(0.85);
-  -webkit-mask: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.45) 34%, transparent 92%);
-  mask: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.45) 34%, transparent 92%);
-  pointer-events: none;
-}
-.nowplaying .np-glassbevel {
-  position: absolute;
-  width: calc(var(--np-art) + 26px);
-  aspect-ratio: 1;
-  border-radius: 34px;
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  background:
-    linear-gradient(146deg, rgba(255, 255, 255, 0.34) 0 3px, transparent 3px),
-    linear-gradient(326deg, rgba(255, 255, 255, 0.18) 0 3px, transparent 3px);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.12),
-    inset 0 22px 32px rgba(255, 255, 255, 0.12),
-    inset 0 -22px 32px rgba(0, 0, 0, 0.35),
-    0 0 0 8px rgba(255, 255, 255, 0.035);
-  pointer-events: none;
 }
 /* ==================================================================
  * v2.10.49 · 唱片墙三张封面轻微呼吸/漂移动效（克制、不影响点击）

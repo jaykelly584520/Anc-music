@@ -1,6 +1,7 @@
 import React from 'react'
 import {usePlayer} from '../../src/renderer/src/store'
 import Favorites from '../../src/renderer/src/pages/Favorites'
+import ApplePlayerPanel from '../../src/renderer/src/components/ApplePlayerPanel'
 import AppleHeartDialog from '../../src/renderer/src/components/AppleHeartDialog'
 import NowPlaying from '../../src/renderer/src/components/NowPlaying'
 import Settings from '../../src/renderer/src/pages/Settings'
@@ -30,6 +31,7 @@ function Preview({radio}) {
     {lyrics && <NowPlaying />}
     <TrackContextMenu />
     <AppleHeartDialog />
+    <ApplePlayerPanel />
   </div>
 }
 
@@ -83,6 +85,10 @@ export async function testPreferences({root, settle, frame}) {
   const actions=[]
   window.fn.platforms.openApple=async url=>{actions.push('app '+url);return {ok:true}}
   window.fn.app.openExternal=async url=>{actions.push('browser '+url);return {ok:true}}
+  if(new URLSearchParams(location.search).get('samples')==='applepanel') {
+    const {testApplePanel}=await import('./applePlayer.jsx')
+    return testApplePanel({root,Preview,settle,check,click,$,$$,openAccount,snap})
+  }
   if(new URLSearchParams(location.search).get('samples')==='favorites') {
     const {testFavorites}=await import('./favoriteActions.jsx')
     return testFavorites({root,Preview,usePlayer,settle,snap,check,click,$,$$,actions})

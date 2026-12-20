@@ -1,3 +1,4 @@
+import type { NowPlayingStyle } from '../../shared/recordStyles'
 import type { ImmSpaceKey, ImmStyleKey } from './store'
 
 export interface Artist {
@@ -95,7 +96,7 @@ export interface User {
   [key: string]: unknown
 }
 
-export type NowPlayingStyle = 'vinyl' | 'glass' | 'aurora' | 'prism' | 'sleeve'
+export type { NowPlayingStyle } from '../../shared/recordStyles'
 export type CollageEffect = 'drift' | 'dissolve' | 'wave' | 'fly'
 export type CollageSpeed = 'slow' | 'normal' | 'fast'
 
