@@ -1,0 +1,43 @@
+{
+  "folium": 2,
+  "id": "qishui",
+  "name": "汽水音乐（存档版）",
+  "version": "1.0.2",
+  "author": "Folia",
+  "description": "不再维护的汽水音乐音源存档版：上游接口库 qishui-music-api 已于 2026-11-24 归档，1.0.2 补上了 2026-12 汽水接口变动后取不到音频的问题，这是最后一次修改，以后接口坏了不会再修。只为让旧登录和已保存的汽水歌曲继续可用；欢迎 fork 后以自己的 id 登记到 Awesome-Folia。",
+  "client": "client.mjs",
+  "main": "index.cjs",
+  "locales": "locales",
+  "preview": "preview.jpg",
+  "sources": [
+    {
+      "id": "qishui",
+      "name": {
+        "zh-CN": "汽水音乐",
+        "en": "Qishui Music",
+        "in": "Qishui Music",
+        "vi": "Qishui Music"
+      },
+      "requires": [
+        "search@1",
+        "songs@1",
+        "playback.audio@1",
+        "lyrics@1",
+        "auth@1",
+        "library@1",
+        "catalog@1",
+        "explore@1",
+        "recommendations@1",
+        "mutations@1"
+      ],
+      "claims": {
+        "id": "qishui",
+        "storeKeys": [
+          "QISHUI_SESSION_V1",
+          "QISHUI_DEVICE_ID"
+        ]
+      }
+    }
+  ],
+  "folia": ">=0.8.2"
+}

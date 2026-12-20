@@ -1,0 +1,29 @@
+.ctx-menu .ctx-danger:disabled { color: #ffffff44; background: transparent; cursor: not-allowed; }
+.remove-track {
+  position: fixed; inset: 0; margin: auto; padding: 0; width: min(388px, 92vw);
+  border: 1px solid #ffffff20; border-radius: 17px;
+  color: #f4f4fc; background: linear-gradient(135deg,#23232f,#191921);
+  box-shadow: 0 24px 84px #02020b88; -webkit-app-region: no-drag;
+  text-align: left; font: inherit;
+}
+.remove-track::backdrop { background: #03040a8c; }
+.remove-track section { padding: 22px; }
+.remove-track h2 { margin: 0 0 18px; font-size: 17px; font-weight: 600; }
+.remove-song { display: flex; gap: 12px; align-items: center; }
+.remove-song > span { width: 44px; height: 44px; flex: none; border-radius: 7px; overflow: hidden; background: #ffffff10; }
+.remove-song img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.remove-song > div { min-width: 0; }
+.remove-song strong, .remove-song small { display: block; overflow-wrap: anywhere; }
+.remove-song strong { font-size: 14px; font-weight: 550; }
+.remove-song small { color: #c3c4d3; font-size: 12px; margin-top: 4px; }
+.remove-track .remove-path { font-size: 11.5px; color: #bdbed0; margin-top: 12px; overflow-wrap: anywhere; user-select: text; }
+.remove-track label { display: flex; align-items: center; gap: 7px; margin-top: 18px; font-size: 13px; cursor: pointer; }
+.remove-track input { accent-color: #ee776e; }
+.remove-track p { font-size: 13px; line-height: 1.65; margin: 12px 0 0; color: #c6c6d4; overflow-wrap: anywhere; }
+.remove-track p[role='alert'] { color: #ffaba7; }
+.remove-track footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 21px; }
+.remove-track footer button { font-size: 13px; padding: 8px 17px; border-radius: 9px; color: #f3f4fc; background: #ffffff10; }
+.remove-track button.remove-confirm { color: #301114; background: #ff9c99; font-weight: 600; }
+.remove-track button:hover { filter: brightness(1.12); }
+.remove-track button:focus-visible { outline: 2px solid #cfbeff; outline-offset: 2px; }
+.remove-track button:disabled { opacity: .6; }

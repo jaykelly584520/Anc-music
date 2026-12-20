@@ -1,0 +1,87 @@
+.nowplaying .preview-lyrics {
+  max-width: 640px;
+  margin-inline: auto;
+  padding: clamp(6px, 4vh, 52px) 5% 0;
+  color: var(--ink);
+  text-align: center;
+  -webkit-app-region: no-drag;
+}
+
+.preview-lyrics-heading,
+.preview-lyrics-heading > span,
+.preview-lyrics-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.preview-lyrics-heading {
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.preview-lyrics-heading > span {
+  gap: 7px;
+  color: var(--glint);
+  letter-spacing: .05em;
+  font-weight: 550;
+}
+
+.preview-lyrics-controls {
+  padding: 2px;
+  border-radius: 24px;
+  background: #10132455;
+  box-shadow: inset 0 0 0 1px #ffffff1f;
+  color: #ffffffbc;
+}
+
+.preview-lyrics-controls button {
+  height: 28px;
+  min-width: 28px;
+  border-radius: 20px;
+  font-size: 15px;
+}
+
+.preview-lyrics-controls button[aria-pressed] {
+  padding-inline: 10px;
+  font-size: 12px;
+}
+
+.preview-lyrics-controls output { min-width: 18px; font-size: 11px; font-variant-numeric: tabular-nums }
+.preview-lyrics-controls button:disabled { opacity: .38; cursor: default }
+.preview-lyrics-controls button:is(:enabled:hover,[aria-pressed="true"]) { background: #ffffff1c; color: white }
+.preview-lyrics :is(button,.preview-lyrics-scroll):focus-visible {
+  outline: 1px solid var(--glint);
+  outline-offset: -1px;
+}
+
+.preview-lyrics-note {
+  margin: 10px 0 4px;
+  color: #ffffffa8;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.preview-lyrics-status { margin: auto; color: #ffffffbd; font-size: 14px }
+
+.preview-lyrics-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable both-edges;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff30 transparent;
+  mask-image: linear-gradient(transparent, #000 26px calc(100% - 26px), transparent);
+  padding: 28px 4%;
+  font-size: var(--preview-lyric-size);
+  line-height: 1.7;
+  color: #ffffffeb;
+  user-select: text;
+  cursor: text;
+}
+
+.preview-lyrics-scroll p { margin: 0; text-wrap: balance; overflow-wrap: anywhere; white-space: pre-wrap }
+.preview-lyrics-scroll p + p { margin-top: .85em }
+.preview-lyrics-scroll small { display: block; margin-top: .15em; color: #ffffffad; font-size: max(11px, .8em) }

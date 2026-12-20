@@ -1,0 +1,51 @@
+appId: com.youchao.ancmusic
+productName: Anc
+copyright: Copyright © 2026 有朝｜設計事務所
+afterPack: scripts/clean-package.cjs
+directories:
+  buildResources: build
+  output: dist-exe289
+electronDist: node_modules/electron/dist
+files:
+  - out/**
+  - build/icon.png
+  - package.json
+asar: true
+electronLanguages:
+  - zh-CN
+  - en-US
+extraResources:
+  - from: build/stage-notices
+    to: lyrics
+  - from: build/icon.ico
+    to: icon.ico
+  - from: node_modules/ffmpeg-static/ffmpeg.exe
+    to: ffmpeg.exe
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: Anc-${version}-安装包.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Anc
+  installerLanguages:
+    - zh_CN
+  language: '2052'
+compression: maximum
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,21 @@
+{
+  "name": {
+    "short": "汽水",
+    "lyrics": "汽水音樂"
+  },
+  "login": {
+    "title": "用抖音掃碼登入汽水音樂",
+    "note": "請使用抖音 App 掃碼並確認授權"
+  },
+  "recentPlayed": "汽水最近播放",
+  "recommended": "為你推薦",
+  "previewNotice": "第三方播放器暫時無法獲取完整VIP歌曲",
+  "fm": {
+    "mode": {
+      "DEFAULT": "預設",
+      "FAMILIAR": "熟悉",
+      "EXPLORE": "探索",
+      "SCENE_RCMD": "場景"
+    }
+  }
+}

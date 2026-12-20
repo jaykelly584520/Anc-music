@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anc · 特效歌词预览</title>
+<style>
+:root{color-scheme:dark;font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:#101112;color:#eae7de}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1730px;padding:4vh clamp(20px,5vw,78px)}button{background:none;color:inherit;border:0;cursor:pointer;font:inherit;padding:0}button:focus-visible{outline:2px solid #ecd799;outline-offset:4px}
+header,.row,nav,figcaption{display:flex;align-items:center;gap:12px}header,.row,figcaption{justify-content:space-between}
+header{border-bottom:1px solid #ffffff20;padding-bottom:16px}header b{font:italic 27px Georgia;letter-spacing:.03em;color:#ddcaa0}
+small,.lede,#line{font-size:13px;color:#bdbbb6;font-weight:400;line-height:1.7}
+h1{font-size:clamp(24px,3vw,38px);font-weight:550;margin:36px 0 8px;letter-spacing:.05em}
+nav{flex-wrap:wrap;gap:4px;padding:26px 0 8px}nav button,.controls button{border-radius:6px;font-size:13px;color:#c8c5c1;padding:9px 15px}
+nav button:hover,.controls button:hover{background:#ffffff12;color:white}nav button[aria-pressed=true]{background:#e7d4aa;color:#151416}
+#line{margin:8px 0 20px;color:#dfd7c5;min-height:23px}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr));gap:24px 18px;padding-bottom:34px}
+main button{text-align:left;display:block;width:100%}
+img{border-radius:10px;display:block;width:100%;aspect-ratio:1120/696;background:#212224;object-fit:contain}main button:hover img{outline:1px solid #d4bc89}
+figcaption{padding:11px 2px 0;color:#f5f1ea;font-size:14px}figcaption span{font:italic 14px Georgia;color:#aea391}
+dialog{background:#171819;color:inherit;border:1px solid #ffffff25;border-radius:16px;width:min(97vw,126vh,1160px);padding:16px;outline:0}
+dialog::backdrop{background:#08090aeb}dialog img{margin-top:12px;max-height:76vh}
+.controls{display:flex;gap:2px}#caption{font-size:15px;padding-left:8px}
+footer{padding:16px 0;border-top:1px solid #ffffff20}@media(max-width:550px){.controls button{padding:8px}#caption{font-size:13px}dialog{padding:8px}}
+</style>
+<header><b>Anc</b><small>特效歌词 &nbsp; / &nbsp; __VERSION__</small></header>
+<h1>特效歌词</h1>
+<div class="lede">22 款样式，逐款对照歌词和设置。点击图片放大，按左右键换样式，上下键切换画面。</div>
+<nav aria-label="播放时刻"></nav><p id="line" aria-live="polite"></p>
+<main></main>
+<dialog aria-labelledby="caption">
+<div class="row"><div id="caption" aria-live="polite"></div><div class="controls">
+<button id="prev" aria-label="上一款">←</button><button id="next" aria-label="下一款">→</button><button id="close">关闭</button>
+</div></div><img alt="">
+</dialog>
+<footer><small>使用测试歌词和模拟封面，在桌面应用的渲染器中截图。这里展示静帧，动画和换句请以播放器为准。</small></footer>
+<script>
+const {modes,scenes,data} = __LYRIC_GALLERY__
+const $ = selector => document.querySelector(selector)
+const dialog=$('dialog')
+let scene=0,current=0
+const number=index=>String(index+1).padStart(2,'0')
+function select(index) {
+  current=(index+modes.length)%modes.length
+  const style=modes[current]
+  $('#caption').textContent=number(current)+'   '+style.name+' · '+scenes[scene][1]
+  $('dialog img').alt=style.name+' · '+scenes[scene][2]
+  $('dialog img').src=data[style.id+'-'+scenes[scene][0]]
+  if (!dialog.open) dialog.showModal()
+}
+function show(index){
+  scene=index
+  const [id,title,line]=scenes[index]
+  document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)))
+  $('#line').textContent=id==='options' ? line : '当前句　'+line
+  $('main').replaceChildren(...modes.map((style,i)=>{
+    const btn=document.createElement('button')
+    btn.innerHTML='<img loading="lazy"><figcaption></figcaption>'
+    btn.querySelector('figcaption').textContent=style.name
+    const tag=document.createElement('span')
+    tag.textContent=number(i)
+    btn.querySelector('figcaption').append(tag)
+    const picture=btn.querySelector('img')
+    picture.alt=style.name+' · '+title
+    picture.src=data[style.id+'-'+id]
+    btn.onclick=()=>select(i)
+    return btn
+  }))
+}
+scenes.forEach(([,name],index)=>{
+  const b=document.createElement('button')
+  b.textContent=name
+  b.onclick=()=>show(index)
+  $('nav').append(b)
+})
+$('#prev').onclick=()=>select(current-1)
+$('#next').onclick=()=>select(current+1)
+$('#close').onclick=()=>dialog.close()
+dialog.addEventListener('keydown',e=>{
+  if (e.key==='ArrowLeft'||e.key==='ArrowRight') {e.preventDefault();select(current+(e.key==='ArrowLeft'?-1:1))}
+  if (e.key==='ArrowUp'||e.key==='ArrowDown') {
+    e.preventDefault()
+    show((scene+(e.key==='ArrowDown'?1:-1)+scenes.length)%scenes.length)
+    select(current)
+  }
+})
+dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})
+show(0)
+</script></html>

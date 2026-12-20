@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';img-src data:;script-src 'unsafe-inline'">
+<title>漫游与背景 · Anc __VERSION__</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f7f1e7;--accent:#f5d4a5;--soft:#aba9b2;--line:#ffffff1e;font:15px/1.65 "Microsoft YaHei UI","PingFang SC",sans-serif}
+body{margin:0;background:radial-gradient(80vw 42rem at 16% -13%,#50343558,transparent),#101014;color:var(--ink)}
+header,main,footer{width:min(1140px,93vw);margin:auto}
+header,nav,.row,footer,.options{display:flex;align-items:center;gap:10px}
+header{height:76px;justify-content:space-between;border-bottom:1px solid var(--line)}
+mark{background:none;color:var(--accent);font:italic bold 30px Georgia,serif;letter-spacing:-1px}
+small,.hint,footer{font-size:13px;color:var(--soft)} small{margin-left:7px;letter-spacing:.03em}
+h1,h2{font-weight:600;line-height:1.25;margin:0 0 10px;font-size:clamp(22px,2.4vw,33px);letter-spacing:.02em}
+h2{font-size:25px}
+p{margin:0;color:#bab7c1;font-size:14px}
+section{padding:36px 0 30px}section+section{border-top:1px solid var(--line)}
+.row{justify-content:space-between;flex-wrap:wrap;gap:15px}
+.options{gap:5px;flex-wrap:wrap}
+button,select,input{font:inherit;color:inherit;cursor:pointer}
+button,select{font-size:13px;padding:7px 14px;border:1px solid var(--line);border-radius:22px;background:#232329}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button:hover{border-color:#d3b287ab;background:#363539}
+button[aria-pressed=true]{background:var(--accent);color:#271f1b;font-weight:600;border-color:transparent}
+a{color:inherit;text-decoration:none}nav{font-size:13px;gap:22px}a:hover{color:var(--accent)}
+figure{margin:18px 0 10px;position:relative;border-radius:17px;background:#070708;overflow:hidden;box-shadow:0 0 0 1px var(--line)}
+img{width:100%;display:block}
+#compare{--split:36%;touch-action:pan-y;aspect-ratio:32 / 19}
+#fill{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+#compare input{position:absolute;inset:0;appearance:none;background:none;border:0;padding:0;width:100%;height:100%;margin:0;cursor:ew-resize;opacity:0}
+#compare:focus-within{outline:2px solid var(--accent)}
+#compare .rule{position:absolute;left:var(--split);width:1px;height:100%;top:0;background:#ffe6bf;box-shadow:0 0 6px #0008;pointer-events:none}
+.rule:after{content:'‹   ›';white-space:pre;position:absolute;top:50%;left:0;transform:translate(-50%,-50%);border-radius:50%;width:42px;height:42px;line-height:40px;font-size:17px;text-align:center;color:#211813;background:#ffe7c4;box-shadow:0 3px 14px #0005}
+.tag{position:absolute;top:12%;color:#fbf6ed;padding:5px 12px;font-size:12px;border-radius:18px;background:#111117c7;pointer-events:none;border:1px solid var(--line)}
+.left{left:14px}.right{right:14px}
+#caption{margin-top:4px;min-height:22px}
+#gallery{display:grid;grid-template-columns:minmax(0,1fr) 176px;gap:24px;align-items:start}
+#gallery figure{aspect-ratio:25 / 16}
+#gallery img{width:100%;height:100%;object-fit:contain}
+aside{margin-top:18px}
+aside small{margin:0;display:block;margin-bottom:10px}
+#styles{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#styles button{width:100%;border-radius:9px;padding:6px 0}
+#settings{white-space:nowrap}
+#compare-actions{justify-content:center}
+#compare-actions button{border-color:transparent;background:transparent;padding:3px 10px;color:var(--accent)}
+#compare-actions button:hover{background:#ffffff0a}
+#lyrics-toggle{border:1px solid var(--line)!important;color:var(--ink)!important;margin-left:8px;border-radius:8px}
+#lyrics-toggle[aria-pressed=true]{background:#f5d4a521}
+footer{justify-content:space-between;flex-wrap:wrap;border-top:1px solid var(--line);padding:20px 0 35px}
+@media(max-width:940px){#gallery{grid-template-columns:1fr;gap:0}#styles{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}aside{order:-1} header{height:64px}section{padding:26px 0} .tag{top:5px} #compare-actions{gap:0} }
+@media(max-width:540px){.tag{padding:3px 7px;font-size:11px}.rule:after{width:32px;height:32px;line-height:31px}.options button,button{padding:5px 10px}nav{gap:10px}#compare-actions .hint{display:none}}
+</style>
+</head>
+<body>
+<header><div><mark>Anc</mark><small>__VERSION__</small></div><nav><a href="#art">漫游取景</a><a href="#all">全部背景 ↓</a></nav></header>
+<main>
+<section id="art">
+<div class="row"><div><h1>同一张封面，两种取景</h1><p>拖动分界线，观察顶端的红边和底部的蓝边。</p></div><div id="effects" class="options" role="group" aria-label="选择漫游效果"></div></div>
+<figure id="compare"><img id="full" alt="完整封面"><img id="fill" alt="原版铺满">
+<span class="tag left">原版铺满</span><span class="tag right">完整封面</span>
+<i class="rule"></i><input id="divider" type="range" min="0" max="100" value="36" aria-label="拖动以比较两种取景"></figure>
+<div class="row" id="compare-actions"><button id="previous">只看铺满</button><span class="hint">·</span><button id="middle">左右对照</button><span class="hint">·</span><button id="next">只看完整</button><button id="lyrics-toggle" aria-pressed="false">查看歌词画面</button></div>
+<p class="hint" id="explain"></p>
+</section>
+<section id="all">
+<div class="row"><div><h2>七种背景与二十二款歌词</h2><p>切换背景，再选歌词样式。也可以单独查看背景设置。</p></div><button id="settings" aria-pressed="false">查看背景设置</button></div>
+<div class="options" id="modes" style="margin-top:18px" role="group" aria-label="背景"></div>
+<div id="gallery"><div><figure><img id="result" alt="背景效果"></figure><p id="caption" aria-live="polite"></p></div>
+<aside><small>歌词样式</small><div id="styles" role="group" aria-label="歌词样式"></div></aside></div>
+</section>
+</main>
+<footer><span>画面来自本地测试播放器，使用带色边的测试封面。嵌入网页和壁纸均为测试素材。</span><a href="#art">返回取景对照 ↑</a></footer>
+<script>
+'use strict'
+const {data,styles,effects,modes,fallback}=__PACKAGE__
+const $=id=>document.getElementById(id)
+let style='tempera',mode='nomand',effect='lens',panel=false,lyrics=false
+function group(target,items,choose){
+  const root=$(target)
+  for(const [key,name] of Object.entries(items)){
+    const el=document.createElement('button')
+    el.textContent=name
+    el.dataset.id=key
+    el.onclick=()=>{choose(key);refresh()}
+    root.appendChild(el)
+  }
+}
+function select(root,key){
+  for(const child of $(root).children)child.setAttribute('aria-pressed',String(child.dataset.id===key))
+}
+const names=Object.fromEntries(styles.map(s=>[s.id,s.name]))
+group('styles',names,id=>{style=id;panel=false})
+group('effects',effects,id=>{effect=id})
+group('modes',modes,id=>{mode=id})
+function show(id,key){
+  const img=$(id)
+  if(img.dataset.frame!==key){img.dataset.frame=key;img.src=data[key]}
+}
+function refresh(){
+  select('styles',panel?'':style);select('modes',mode);select('effects',effect)
+  $('settings').setAttribute('aria-pressed',String(panel))
+  $('settings').textContent=panel?'返回播放画面':'查看背景设置'
+  const view=(lyrics?'':'base-')+effect
+  show('full',view+'-full');show('fill',view+'-fill')
+  $('compare').style.aspectRatio=lyrics?'32 / 19':'53 / 32'
+  $('lyrics-toggle').setAttribute('aria-pressed',String(lyrics))
+  $('lyrics-toggle').textContent=lyrics?'只看背景':'查看歌词画面'
+  $('explain').textContent=lyrics?'两侧均为 Anc 的歌词画面，左边选择「原版铺满」，右边选择「完整封面」。':
+    '左边由 Folia 0.8.4 的漫游组件渲染，右边为 Anc 的完整封面。测试时关闭了可读性叠色。'
+  show('result',(panel?'panel':style)+'-'+mode)
+  const note=panel?'背景设置  ·  '+modes[mode]:
+    names[style]+'  ·  '+(fallback.includes(style)?'这款歌词自带场景，背景选择对它不生效。':modes[mode]+(style==='nebbia'?'  ·  雾笺使用幕布模式。':''))
+  $('caption').textContent=note
+  $('result').alt=note
+}
+$('settings').onclick=()=>{panel=!panel;refresh()}
+$('lyrics-toggle').onclick=()=>{lyrics=!lyrics;refresh()}
+function split(v){
+  $('compare').style.setProperty('--split',v+'%')
+  $('divider').value=v
+  $('compare').querySelector('.left').hidden=v<14
+  $('compare').querySelector('.right').hidden=v>86
+  $('compare').querySelector('.rule').hidden=v===0||v===100
+}
+$('divider').oninput=e=>split(Number(e.target.value))
+$('previous').onclick=()=>split(100)
+$('middle').onclick=()=>split(50)
+$('next').onclick=()=>split(0)
+refresh()
+</script>
+</body>
+</html>

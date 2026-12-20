@@ -1,0 +1,144 @@
+/* 设置页与曲库共享主题色和字号，标题与操作列对齐。 */
+.app .preferences { max-width: 1060px; margin-inline:auto; container-type:inline-size; padding-bottom:8px }
+.app .content-scroll:has(> .preferences) { padding-bottom:16px }
+.preferences .pref-head { display:flex; gap:20px; align-items:center; justify-content:space-between; min-height:30px }
+.preferences h1 { margin:0; font-weight:660; line-height:1.35; font-size:calc(20px + var(--ui-step)); letter-spacing:.025em }
+.preferences .pref-source { display:flex; align-items:center; gap:9px; font-size:var(--ui-small); color:var(--text-2); padding:6px 0 }
+.preferences .pref-source strong { color:var(--text); font-weight:600 }
+.preferences .pref-source:hover, .preferences .pref-source:hover strong { color:var(--tint) }
+.app .preferences nav { gap:clamp(13px,3cqw,32px); margin:10px 0 16px; scrollbar-width:thin }
+.app .preferences nav button { padding:9px 0 11px; font-weight:520 }
+.app .preferences nav button[aria-pressed=true] { font-weight:660 }
+.preferences :where(button,summary,input,[role=slider]):focus-visible { outline:2px solid var(--accent-2); outline-offset:2px }
+.app .preferences .section { margin:0 0 12px; padding:3px clamp(14px,2.3cqw,24px); border-radius:14px; box-shadow:0 1px 3px #08062304 }
+.preferences h2 { font-size:calc(13.5px + var(--ui-step)); margin:13px 0 0; font-weight:660; color:var(--text); letter-spacing:.025em }
+.preferences .pref-pages > .section { max-width:100% }
+.app .preferences .setting-row { gap:12px 22px; padding:14px 0; min-height:54px }
+.preferences .pref-copy { flex:1; min-width:0; overflow-wrap:anywhere }
+.preferences .pref-copy .setting-label { font-size:var(--ui-body); font-weight:550; line-height:1.55 }
+.preferences .pref-copy .setting-hint, .preferences .pref-pages .ac-hint { margin-top:3px; font-size:var(--ui-small); color:var(--text-2); line-height:1.6; max-width:58ch }
+.preferences .pref-action { display:flex; gap:8px; justify-content:flex-end; align-items:center; flex-wrap:wrap; max-width:100% }
+.app .preferences .btn, .app .preferences .ac-switch { font-size:var(--ui-small); height:auto; min-height:30px; padding:6px 14px; font-weight:560; white-space:normal }
+.app .preferences .seg, .pref-size { padding:3px; border-radius:10px; flex-wrap:wrap; background:var(--panel); gap:2px }
+.app .preferences .seg button, .pref-size button { min-width:37px; height:26px; font-size:var(--ui-small); padding:0 10px; border-radius:7px; line-height:1.25 }
+.app .preferences .seg button.active { background:var(--accent-soft); color:var(--tint); box-shadow:none; opacity:1; font-weight:630 }
+.app .preferences .seg button.active:disabled { cursor:default }
+.preferences .pref-status { font-size:var(--ui-small); color:var(--tint) }
+.preferences .pref-feedback { padding:10px 14px; font-size:var(--ui-small); color:var(--text); border-radius:9px; margin-bottom:10px; background:var(--accent-soft); overflow-wrap:anywhere }
+.preferences .pref-feedback button { color:var(--tint); text-decoration:underline; margin-left:8px }
+.pref-path { display:block; font-size:var(--ui-small); font-weight:normal; word-break:break-all }
+.pref-meter { background:var(--line); height:3px; border-radius:2px; margin-top:-2px; overflow:hidden }
+.pref-meter i { display:block; height:100%; background:linear-gradient(90deg,var(--accent),var(--accent-2)); border-radius:inherit }
+.preferences .pref-eq { padding:12px 0 }
+.preferences .eq-presets { margin-bottom:14px; display:flex; flex-wrap:wrap; gap:7px }
+.preferences .eq-presets .eq-chip { color:var(--text-2); font-size:var(--ui-small); border-color:var(--line) }
+.preferences .eq-presets .eq-chip.active { color:var(--tint); background:var(--accent-soft) }
+.preferences .eq-bands { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px 36px; max-width:none }
+.preferences .eq-band { grid-template-columns:54px minmax(42px,1fr) 58px; gap:6px; min-height:24px }
+.preferences .eq-band span { color:var(--text-2); font-size:var(--ui-caption) }
+.preferences .eq-band .slider { width:100% }
+.pref-size { display:inline-flex; align-items:center }
+.pref-size output { min-width:28px; text-align:center; font-size:var(--ui-body); font-variant-numeric:tabular-nums }
+.pref-size button { font-size:15px }
+.pref-size button:hover:not(:disabled) { background:var(--panel-hover) }
+.pref-size button:disabled { opacity:.35 }
+.pref-lyric-preview { margin:12px 0 2px; min-height:100px; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:8px; padding:14px; border-radius:10px; text-align:center; background:radial-gradient(ellipse at 24% -45%,#675583aa,transparent 69%), radial-gradient(ellipse at 83% 138%,#37565a,transparent 73%),#151824; color:#f8f7ff }
+.pref-lyric-preview span { font-weight:560; line-height:1.45; letter-spacing:.035em }
+.pref-lyric-preview small { font-size:var(--ui-small); color:#bfc4d4 }
+.pref-lyric-preview { --glint:#bbe9ff }
+.pref-themes { display:flex; align-items:center; flex-wrap:wrap; gap:14px }
+.pref-themes button { display:grid; justify-items:center; gap:6px; font-size:var(--ui-caption); color:var(--text-2) }
+.pref-themes button[aria-pressed=true] { color:var(--tint); font-weight:650 }
+.pref-theme { width:76px; height:46px; display:grid; grid-template-columns:16px 1fr; grid-template-rows:1fr 7px; gap:3px; padding:4px; border-radius:7px; box-shadow:inset 0 0 0 1px #8688ad2a; background:#e9ebf9 }
+.pref-theme.dark { background:#15172a }
+.pref-theme.system { background:linear-gradient(126deg,#e9ebf9 48%,#1b1d31 49%) }
+.pref-theme i { border-radius:3px; background:#8987be54 }
+.pref-theme i:nth-child(2) { background:linear-gradient(135deg,#7168afad,#acb7d336) }
+.pref-theme i:last-child { grid-column:1/-1; background:#948ad7a6 }
+.pref-themes button[aria-pressed=true] .pref-theme { outline:2px solid var(--accent); outline-offset:2px }
+.preferences details > summary { font-weight:560; font-size:var(--ui-body); padding:14px 0; cursor:pointer; color:var(--text) }
+.preferences details > summary::marker { color:var(--text-3); font-size:.8em }
+.pref-keys dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:0 0 15px; gap:11px 36px }
+.pref-keys dl div { display:flex; justify-content:space-between; gap:8px; color:var(--text-2); font-size:var(--ui-small) }
+.pref-keys dd { margin:0 }
+.pref-keys kbd { padding:2px 6px; border:1px solid var(--line); border-radius:5px; color:var(--text); font-family:inherit }
+
+/* 账号与音源 */
+.app .preferences .ac { grid-template-columns:clamp(186px,23%,228px) minmax(0,1fr); min-height:0; border-radius:15px }
+.app .preferences .ac-list,.app .preferences .ac-pane { max-height:clamp(304px,calc(100vh - 274px),740px); scrollbar-width:thin; scrollbar-color:var(--line) transparent; overflow:auto; overscroll-behavior:contain }
+.app .preferences .ac-list { padding:6px 9px 12px; gap:1px }
+.preferences .ac-entry { flex:none }
+.preferences .ac-category { font-weight:570; letter-spacing:.065em; padding:15px 9px 6px; color:var(--text-2); font-size:var(--ui-caption) }
+.preferences .ac-entry:first-child .ac-category { padding-top:7px }
+.app .preferences .ac-row { width:100%; display:flex; gap:10px; min-height:43px; padding:6px 9px; border-radius:10px }
+.app .preferences .ac-row-txt { gap:3px }
+.app .preferences .ac-row-state { font-size:var(--ui-caption); line-height:1.25; color:var(--text-2); display:block; text-overflow:ellipsis; min-width:0; white-space:nowrap; overflow:hidden }
+.app .preferences .ac-row .ac-dot { display:inline-block; margin-right:5px; vertical-align:1px; width:5px; height:5px }
+.app .preferences .ac-row .ac-dot:not(.is-live) { display:none }
+.app .preferences .ac-row .ac-mark { width:26px; height:26px; border-radius:8px }
+.app .preferences .ac-src-badge, .app .preferences .ac-kind { padding:2px 6px; border-radius:6px; font-weight:500; font-size:var(--ui-caption); color:var(--text-2); border:1px solid var(--line) }
+.app .preferences .ac-src-badge { color:var(--tint); background:var(--accent-soft); border-color:transparent }
+.app .preferences .ac-pane { padding:clamp(15px,2.4cqw,27px); container-type:inline-size; min-width:0 }
+.app .preferences .ac-pane-head { margin-bottom:16px; gap:9px; padding-bottom:14px }
+.app .preferences .ac-switch-hint { font-size:var(--ui-caption); color:var(--text-3); line-height:1.5 }
+.app .preferences .ac-pane-title { font-weight:650; font-size:calc(14.5px + var(--ui-step)) }
+.app .preferences .ac-pane-head .ac-mark { width:24px; height:24px; border-radius:7px }
+.app .preferences .ac-profile { gap:18px; padding:4px 0; align-items:flex-start }
+.app .preferences .ac-avatar { width:58px; height:58px; border-radius:50%; background:transparent }
+.app .preferences .ac-avatar-letter, .app .preferences .ac-avatar-img { width:100%; height:100%; font-size:23px; border-radius:50%; color:var(--text); background:var(--accent-soft) }
+.app .preferences .ac-avatar .ac-mark-big { width:21px; height:21px; right:-4px; bottom:-2px; border-radius:6px; font-size:12px }
+.app .preferences .ac-profile-meta { padding-top:3px }
+.app .preferences .ac-profile-name { font-size:calc(16px + var(--ui-step)); font-weight:620; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.app .preferences .ac-profile-sub { color:var(--text-2); font-size:var(--ui-small); line-height:1.6; margin-top:3px }
+.app .preferences .ac-profile-acts { gap:6px; margin-top:13px }
+.apple-options { display: inline-flex; flex-wrap: wrap; padding: 3px; background: #8888971a; border-radius: 10px; gap: 2px; margin-bottom: 18px; }
+.apple-options button, .apple-region select { font: inherit; font-size: var(--ui-small); color: var(--text-2); padding: 6px 11px; border-radius: 8px; }
+.apple-options button[aria-pressed='true'] { background: var(--accent-soft); color: var(--tint); }
+.apple-options button:hover { color: var(--text); }
+.apple-region { display: flex; align-items: center; gap: 10px; margin: 19px 0 6px; font-size: var(--ui-small); color: var(--text-2); }
+.apple-region select { border: 1px solid var(--line); background: #88889714; color-scheme: dark; }
+.apple-region option { background: #22232d; color: white; }
+.app .preferences .ac-form-acts { flex-wrap:wrap; align-items:center; gap:9px }
+.app .preferences .ac-form-grid { gap:12px }
+.app .preferences .ac-field input { border-radius:9px; height:35px; padding-inline:12px; font-size:var(--ui-body); color:var(--text) }
+.app .preferences .ac-form-opts, .app .preferences .ac-form-opts label { font-size:var(--ui-small); color:var(--text-2) }
+.app .preferences .ac-form-opts input { width:13px; height:13px; accent-color:var(--accent) }
+.app .preferences :is(.ac-hint,.ac-support,.ac-remote-body,.ac-note,.ac-link,.ac-field span,.ac-privacy,.ac-switch-note) { font-size:var(--ui-small); line-height:1.65 }
+.app .preferences .ac-link { color:var(--tint) }
+.app .preferences .ac-privacy { color:var(--text-2); margin-top:23px; padding:15px 0 0; border-top:1px solid var(--line) }
+.preferences .ac-privacy strong { font-weight:550; color:var(--text); font-size:var(--ui-body) }
+.preferences .ac-privacy p { margin:5px 0 0; max-width:49em; text-wrap:pretty }
+.app .preferences .ac-lyric { margin-top:16px; padding-top:0 }
+.app .preferences .ac-qr { margin:3px 0 11px; padding:14px 0; background:transparent; border:0 }
+.app .preferences .ac-qr .ac-qr-body { margin-top:7px; align-items:center }
+.app .preferences .ac-qr-frame { width:160px; height:160px; flex:0 0 160px; background:white; padding:8px; border-radius:12px }
+.app .preferences .ac-form .ac-remote-title { font-size:var(--ui-body) }
+.app .preferences .ac-qr-side .ac-form-acts { margin-top:11px }
+.app .preferences .ac-qr-img { width:100%; height:100%; object-fit:contain }
+@container (max-width:700px) {
+  .app .preferences .ac { grid-template-columns:1fr }
+  .app .preferences .ac-list { flex-direction:row; gap:4px; padding:8px; overflow:auto; border:0; border-bottom:1px solid var(--line) }
+  .app .preferences .ac-category { display:none }
+  .app .preferences .ac-row { min-width:146px }
+  .app .preferences .ac-pane { max-height:none; overflow:visible }
+  .app .preferences .setting-row { gap:12px }
+  .preferences .eq-bands,.pref-keys dl { grid-template-columns:1fr }
+}
+@container (max-width:525px) {
+  .app .preferences .setting-row { flex-wrap:wrap }
+  .app .preferences .pref-copy { flex-basis:146px }
+  .app .preferences .pref-action { justify-content:flex-start }
+  .app .preferences .ac-qr-body { flex-wrap:wrap }
+  .app .preferences .ac-profile { flex-wrap:wrap; gap:8px }
+  .app .preferences .ac-form-grid { grid-template-columns:1fr }
+  .app .preferences .ac-form-opts { gap:9px }
+  .app .preferences .ac-profile-meta { flex:1 1 200px }
+  .app .preferences .seg button { padding-inline:7px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .preferences *, .preferences *:before, .preferences *:after { transition-duration:0s !important }
+}
+
+.update-dot { display:inline-block; flex:none; width:5px; height:5px; margin-inline:5px; border-radius:50%; vertical-align:middle; background:var(--tint) }
+.sidebar.collapsed .sidebar-foot .update-dot { position:absolute; margin:0 0 13px 13px }
+.pref-notes { font-size:var(--ui-small); color:var(--text-2); white-space:pre-wrap; line-height:1.7; overflow-wrap:anywhere }

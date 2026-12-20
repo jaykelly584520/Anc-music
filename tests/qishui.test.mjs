@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { registerHooks } from 'node:module'
+const hook=registerHooks({resolve(name, ctx, next) {
+  if (ctx.parentURL?.endsWith('.ts') && name.startsWith('.') && !/\.\w+$/.test(name)) name+='.ts'
+  return next(name,ctx)
+}})
+const {makeSodaLibrary,collectSodaPages,sodaLines,sodaTrack} = await import('../src/main/platforms/api/qishui.ts')
+const {validClipStart,platformLines,rebaseLyrics} = await import('../src/renderer/src/platformPlayback.ts')
+const {coverUrl} = await import('../src/renderer/src/utils.ts')
+hook.deregister()
+
+const song={id:'7888502255313823188',title:'雾色',durationMs:180000,artists:[{id:'456',name:'一'},{name:'二'}],
+  album:{name:'青山',coverUrl:'https://img.byteimg.com/cover.jpg'}}
+function source(over={}) {
+  const caps={
+    'auth@1':{logout:async()=>{}},
+    'catalog@1':{},'search@1':{searchSongs:async()=>({items:[song]}),searchPlaylists:async()=>({items:[]})},
+    'explore@1':{getFeed:async()=>({sections:[{items:[{kind:'song',song}]}]})},
+    'recommendations@1':{getPersonalFmCatalog:async()=>({scenes:[{id:'1',label:'爵士'}]}),
+      getPersonalFm:async()=>[song,song]},
+    'playback.audio@1':{getAudioSource:async()=>({url:'media',preview:true,clipStartMs:46000})},...over
+  }
+  return makeSodaLibrary({capabilities:caps,hasAccount:()=>false,takeMedia:m=>m==='media',forget(){}})
+}
+
+test('汽水编号逐位保留，拒绝无效编号和未知封面域名',() => {
+  assert.equal(sodaTrack(song).id,song.id)
+  assert.equal(sodaTrack(song).artist,'一 / 二')
+  assert.equal(sodaTrack(song).cover,song.album.coverUrl)
+  assert.equal(sodaTrack({...song,album:{coverUrl:'https://invalid.org/p.png'}}).cover,'')
+  assert.throws(()=>sodaTrack({...song,id:'1/2'}),/编号/)
+})
+
+test('推荐页并发读合并，电台可播放，游客不请求私人歌单',async()=>{
+  const api=source()
+  const [one,two]=await Promise.all([api.home(),api.home()])
+  assert.equal(one,two)
+  assert.equal(one.songs[0].id,song.id)
+  assert.equal(one.playlists[0].id,'scene-1')
+  const station=await api.playlistTracks('scene-1')
+  assert.equal(station.name,'爵士')
+  assert.equal(station.tracks.length,1)
+  await assert.rejects(api.playlistTracks('scene-0'),/电台/)
+  assert.equal((await api.search('青山')).tracks[0].album,'青山')
+  assert.equal((await api.search('   ')).tracks.length,0)
+  assert.deepEqual(await api.stream(song.id),{url:'media',preview:true,clipStartMs:46000})
+})
+
+test('汽水电台图案按编号固定，不能注入 HTML，也不依赖 NAS',()=>{
+  const id='pl:qishui:p:scene-1'
+  const uri=coverUrl(0,id)
+  assert.match(uri,/^data:image\/svg\+xml/)
+  assert.equal(uri,coverUrl(12345,id))
+  assert.notEqual(uri,coverUrl(12345,id+'1'))
+  assert.equal(coverUrl(12345,id+'<bad>'),null)
+  assert.equal(coverUrl(12345,'pl:qishui:t:33'),null)
+})
+
+test('汽水歌单按游标读取，处理短页、去重和不前进的分页',async()=>{
+  const keys=[]
+  const list=await collectSodaPages(async offset=>{
+    keys.push(offset)
+    return offset ? {items:[{id:'1'},{id:'2'}],hasMore:false} :
+      {items:[{id:'1'}],nextOffset:100,hasMore:true}
+  })
+  assert.deepEqual(keys,[0,100])
+  assert.deepEqual(list.map(x=>x.id),['1','2'])
+  await assert.rejects(collectSodaPages(async()=>({items:[song],nextOffset:0,hasMore:true})),/分页/)
+})
+
+test('汽水逐字与翻译按时间而非行号匹配，试听中段只保留跨越起点的歌词',()=>{
+  const raw = sodaLines({format:'krc',text:'[1000,1000]<0,1000,0>一\n[45000,3000]<0,1500,0>二<1500,1500,0>三\n[48000,1000]<0,1000,0>四',
+    translationText:'[00:45.12]two and three\n[00:48.00]four', translationFormat:'lrc'})
+  assert.equal(raw[0].translation,undefined)
+  assert.equal(raw[1].translation,'two and three')
+  const lines=rebaseLyrics(platformLines(raw),46000)
+  assert.equal(lines.length,2)
+  assert.equal(lines[0].time,0)
+  assert.equal(lines[0].words[0].end,.5)
+  assert.equal(lines[1].time,2)
+  assert.equal(lines[1].translation,'four')
+  assert.equal(validClipStart(0),true)
+  for(const bad of [-1,null,undefined,NaN,Infinity,253000,'0']) assert.equal(validClipStart(bad,253000),false)
+})
+
+test('汽水不使用过期、未授权的播放地址，不让已退出账号的旧请求启动',async()=>{
+  const stream = result => source({'playback.audio@1':{getAudioSource:async()=>result}}).stream(song.id)
+  await assert.rejects(stream({url:'unapproved'}),/可用/)
+  await assert.rejects(stream({url:'media',expiresAt:Date.now()-1000}),/失效/)
+  const slow=Promise.withResolvers()
+  const api=source({'playback.audio@1':{getAudioSource:()=>slow.promise}})
+  const result=api.stream(song.id)
+  await api.logout()
+  slow.resolve({url:'media'})
+  await assert.rejects(result,/账号已切换/)
+})
+
+test('汽水二维码过期及取消不会在迟到的回调中变成已登录',async()=>{
+  const slow = Promise.withResolvers()
+  const auth = {startLogin:async()=>'opaque',createQr:async()=>'data:image/png;base64,YWJj',cancelLogin:async()=>{},
+    checkLogin:()=>slow.promise,getLoginStatus:async()=>({id:'123',nickname:'测试'})}
+  const api=source({'auth@1':auth})
+  const code=await api.qrStart()
+  assert.notEqual(code.key,'opaque')
+  const poll=api.qrPoll(code.key)
+  await api.cancel(code.key)
+  slow.resolve({state:'confirmed'})
+  assert.equal((await poll).state,'expired')
+  assert.equal(api.hasAccount(),false)
+  assert.equal((await api.qrPoll('missing')).state,'expired')
+})
