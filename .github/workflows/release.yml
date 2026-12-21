@@ -7,20 +7,20 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要发布的 tag（例如 v2.14.18）'
+        description: '要重新打包的 tag（例如 v2.14.18）'
         required: true
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name }}-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: 打包 Windows 安装包并发布
+  build:
+    name: 打包 Windows 安装包（不发布）
     runs-on: windows-latest
     timeout-minutes: 90
 
@@ -29,6 +29,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
 
       - name: 准备 Node
         uses: actions/setup-node@v4
@@ -55,8 +56,13 @@ jobs:
       - name: 类型检查
         run: npm run typecheck
 
+      - name: 准备锁定版本的 Electron 运行时
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: ''
+        run: node node_modules/electron/install.js
+
       - name: 构建并打包安装包
-        run: npm run dist
+        run: npm run dist -- --publish never
 
       - name: 收集发布产物
         shell: bash
@@ -70,27 +76,11 @@ jobs:
           ls -lh release-assets/
           test -n "$(ls -A release-assets)" || { echo "::error::没有产出任何发布文件"; exit 1; }
 
-      - name: 发布到 GitHub Release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
-        run: |
-          TITLE="Anc ${RELEASE_TAG#v} · Windows x64"
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG 已存在，追加/覆盖产物"
-            gh release upload "$RELEASE_TAG" release-assets/* --clobber
-          else
-            gh release create "$RELEASE_TAG" release-assets/* \
-              --title "$TITLE" \
-              --generate-notes
-          fi
-
       - name: 保留产物（排障用）
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: release-assets
+          name: build-only-assets
           path: release-assets/
           retention-days: 14
           if-no-files-found: ignore

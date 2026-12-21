@@ -53,6 +53,25 @@ node scripts/verify-package.cjs
 
 发布工作站单独保管更新清单签名密钥。日常开发、测试和打包只需要仓库中的公钥。更新清单签名与 Windows 发布者签名分别验证。
 
+### 发布更新
+
+推送版本 tag 后，Actions 只打包并上传构建产物，不创建或覆盖 GitHub Release。不要把这个未配对的构建产物设为 Latest。
+
+1. 在签名工作站检出要发布的 tag，用现有流程构建并签名。以下以新 tag `v2.14.18` 为例，替换为实际版本和更新说明文件：
+
+   ```powershell
+   npm run dist
+   npm run update:prepare -- docs/2.14.18-更新说明.txt
+   node --experimental-strip-types scripts/verify-release-assets.mjs v2.14.18 release-assets/v2.14.18
+   ```
+
+2. 在 GitHub 创建或打开同一 tag 的**草稿** Release。上传刚刚验证过的 `anc-stable.json` 和 `anc-win-x64-2.14.18.exe`。不要替换任何已公开版本的文件。
+3. 在已登录 GitHub CLI（`gh`）且能查看草稿的终端运行以下命令。它只读草稿中已上传的文件，不上传或发布。只有检查通过、且资产未再修改时，才由维护者审阅后手动发布并设为 Latest。如更换过资产，必须重新运行检查。
+
+   ```powershell
+   node --experimental-strip-types scripts/verify-release-assets.mjs v2.14.18 --draft
+   ```
+
 ## 第三方组件
 
 歌词可视化模块和汽水音乐适配使用的上游组件分别保留了来源、许可及署名。请参阅 [Folia 说明](vendor/folia-0.8.4/NOTICE.md) 和 [汽水音源说明](vendor/folium-qishui-1.0.2/NOTICE.md)。随安装包提供的源码和许可位于安装目录的 `resources/lyrics` 下。[WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4314.35) 的许可和声明随程序放在 `resources/apple-player` 下。
