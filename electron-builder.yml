@@ -4,7 +4,7 @@ copyright: Copyright © 2026 有朝｜設計事務所
 afterPack: scripts/clean-package.cjs
 directories:
   buildResources: build
-  output: dist-exe294
+  output: dist-exe295
 electronDist: node_modules/electron/dist
 files:
   - out/**

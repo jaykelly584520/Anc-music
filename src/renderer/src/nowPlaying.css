@@ -50,6 +50,11 @@
   max-height: 100%;
 }
 .nowplaying .np-info, .nowplaying .np-controls { width: min(100%, 49vh, 540px) }
+.nowplaying .np-controls { position: relative; z-index: 1 }
+.nowplaying :is(.np-controls, .lyric-tools) { -webkit-app-region: no-drag }
+/* 保持轨道细度，允许从轨道上下两侧按下并拖动。 */
+.nowplaying :is(.np-controls, .lyric-tools) .slider { height: 24px; touch-action: none }
+.nowplaying .np-progress .slider { margin-block: -4px }
 .nowplaying .np-info { display: flex; flex-direction: column; text-align: left; gap: 2px }
 .nowplaying .np-info .np-format { font-size: 9px; font-weight: 550; padding: 2px 5px; letter-spacing: .03em }
 .nowplaying .np-info .np-link { font-size: inherit }
@@ -202,7 +207,7 @@
 .np-lyrics-wrap:hover .lyric-tools, .lyric-tools:focus-within { opacity: 1 }
 .lyric-tools button { padding: 6px 8px; border-radius: 20px }
 .lyric-tools button:hover, .lyric-tools [aria-pressed="true"] { color: #fff; background: #ffffff18 }
-.lyric-tools .np-offset-slider { width: clamp(54px,6vw,110px) }
+.lyric-tools .np-offset-slider { flex: 0 0 clamp(54px,6vw,110px) }
 .lyric-divider { height: 14px; width: 1px; background: #fff3; margin: 0 4px }
 .lyric-tools .np-offset-val { min-width: 56px; font-variant-numeric: tabular-nums; color: var(--glint) }
 .lyric-return { bottom: 15px; padding: 10px 18px; color: white }

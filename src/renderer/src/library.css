@@ -174,6 +174,14 @@ button:focus-visible, [role="slider"]:focus-visible { outline: 2px solid var(--t
 }
 /* 队列遮罩在 13，面板在 15。队列展开时仍能直接暂停、切歌和拖动音量。 */
 .app > .player {z-index:14}
+/* 普通播放页覆盖曲库（50），沿用同一条底栏。队列遮罩在底栏下，样式弹窗在最上。 */
+.app:has(> .nowplaying) > .queue-backdrop {z-index:51}
+.app:has(> .nowplaying) > .player {z-index:52}
+.app:has(> .nowplaying) > .queue {z-index:53}
+.app > .nowplaying:has(.np-fx.open) {z-index:54}
+.app:has(> .nowplaying) > .player .slider {touch-action:none}
+/* 保留轨道位置，上下各多 4px 可拖动范围，不挡住上方按钮。 */
+.app:has(> .nowplaying) > .player .progress-row .slider {height:20px;bottom:-5px}
 .app .player::before,.app .player::after {display:none}
 .app .player .pb-track,.app .player .np,.app .player .pb-byline,
 .app .player .pb-buttons,.app .player .pb-right,.app .player .pb-volume,.app .player .pb-quality {

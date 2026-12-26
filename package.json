@@ -1,6 +1,6 @@
 {
   "name": "anc-music-desktop",
-  "version": "2.14.20",
+  "version": "2.14.21",
   "description": "Anc 桌面音乐播放器",
   "main": "./out/main/index.js",
   "author": "有朝｜設計事務所",

@@ -284,7 +284,7 @@ const NpProgress = memo(function NpProgress({ seek }: { seek: (t: number) => voi
   return (
     <>
       <span className="np-time">{fmtTime(currentTime)}</span>
-      <Slider value={currentTime} max={duration || 1} onChange={seek} format={(v) => fmtTime(v)} />
+      <Slider ariaLabel="播放进度" value={currentTime} max={duration || 1} onChange={seek} format={(v) => fmtTime(v)} />
       <span className="np-time">{fmtTime(duration || 0)}</span>
     </>
   )

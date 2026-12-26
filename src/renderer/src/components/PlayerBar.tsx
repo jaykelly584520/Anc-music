@@ -32,6 +32,7 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
   const next = usePlayer((s) => s.next)
   const prev = usePlayer((s) => s.prev)
   const seek = usePlayer((s) => s.seek)
+  const expanded = usePlayer((s) => !effect && s.showLyrics)
   const setLyricsVisible = usePlayer((s) => s.setLyricsVisible)
   const setQueueVisible = usePlayer((s) => effect ? s.setImmQueueOpen : s.setQueueVisible)
   const openCtx = usePlayer((s) => s.openCtx)
@@ -48,10 +49,11 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
   const official = delegatesApple(track, appleMode) && !playing && !pendingPlay
   const quality = official ? null : effectQuality(track?.audioSpec)
   const qualityHint = quality ? [quality.name, quality.detail, '查看歌曲信息'].filter(Boolean).join(' · ') : undefined
+  const coverAction = effect ? '歌曲信息' : expanded ? '收起播放页' : '放大播放页'
   const openSong = (): void => {
     if (!track) return
     if (effect) openInfo(track)
-    else setLyricsVisible(true)
+    else setLyricsVisible(!expanded)
   }
 
 
@@ -123,14 +125,16 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
         <PlayModeButton className="icon-btn pb-mode" />
         <div className="np">
           <button type="button" className="np-art" disabled={!track}
-            title={track ? (effect ? '歌曲信息' : '放大播放页') : undefined}
-            aria-label={effect ? '歌曲信息' : '放大播放页'} onClick={openSong}>
+            title={track ? coverAction : undefined}
+            aria-label={coverAction} aria-expanded={effect ? undefined : expanded} onClick={openSong}>
             <Cover coverId={track ? coverKey(track) : null} size={120} alt="" priority />
             {track && !effect && (
               <span className="pb-expand" aria-hidden="true">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none"
                   stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 7l5-5m-4.5 0H14v4.5M7 9l-5 5m0-4.5V14h4.5" />
+                  <path d={expanded
+                    ? 'M14 2L9 7m4.5 0H9V2.5M2 14l5-5m-4.5 0H7v4.5'
+                    : 'M9 7l5-5m-4.5 0H14v4.5M7 9l-5 5m0-4.5V14h4.5'} />
                 </svg>
               </span>
             )}

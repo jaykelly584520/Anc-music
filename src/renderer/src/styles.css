@@ -1849,11 +1849,6 @@ body {
   background: rgba(230, 181, 102, 0.07);
 }
 
-.np-spectrum {
-  opacity: 0.9;
-  margin-bottom: 1px;
-}
-
 /* ---------- 主页 Hero（今日推荐） ---------- */
 
 .hero {
@@ -3139,10 +3134,6 @@ body {
 
 .np-vol-slider {
   width: 44px;
-}
-
-.np-vol-slider .slider {
-  height: 4px;
 }
 
 /* 样式切换器热区整体加大 */

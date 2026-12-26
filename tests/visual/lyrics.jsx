@@ -131,6 +131,10 @@ async function run() {
     const {motionChecks}=await import('./motion.jsx')
     return motionChecks({root,usePlayer,settle,lines,queue})
   }
+  if (config.get('samples') === 'transport') {
+    const {testNowPlayingControls}=await import('./nowPlayingControls.jsx')
+    return testNowPlayingControls({root,usePlayer,settle,tick})
+  }
   if (config.get('samples') === 'showcase') {
     const {default:NowPlaying} = await import('../../src/renderer/src/components/NowPlaying')
     const {parseLyricText} = await import('../../src/renderer/src/lyricParse')
