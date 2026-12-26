@@ -50,6 +50,8 @@ export interface PlatformDef {
   methods: string
   /** 用当前会话去查是谁登录了 */
   probe: (sess: Session) => Promise<ProbeResult | null>
+  /** QQ 音乐网页会话的账号标识，仅与有效登录票据一起使用。 */
+  accountFromCookie?: string
 }
 
 export interface PlatformView {

@@ -4,7 +4,7 @@ copyright: Copyright © 2026 有朝｜設計事務所
 afterPack: scripts/clean-package.cjs
 directories:
   buildResources: build
-  output: dist-exe291
+  output: dist-exe294
 electronDist: node_modules/electron/dist
 files:
   - out/**
@@ -47,13 +47,3 @@ nsis:
     - zh_CN
   language: '2052'
 compression: maximum
-
-
-
-
-
-
-
-
-
-

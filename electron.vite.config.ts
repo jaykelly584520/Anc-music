@@ -26,6 +26,8 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin(), copyWallpaperPkg()],
     define: { __APP_VERSION__: APP_VERSION },
     build: {
+      // scripts/clean-out.mjs 在构建前统一清理三个目标的输出。
+      emptyOutDir: false,
       rollupOptions: { input: { index: resolve(__dirname, 'src/main/index.ts') } }
     }
   },
@@ -33,6 +35,7 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()],
     define: { __APP_VERSION__: APP_VERSION },
     build: {
+      emptyOutDir: false,
       rollupOptions: { input: { index: resolve(__dirname, 'src/preload/index.ts') } }
     }
   },
@@ -44,6 +47,7 @@ export default defineConfig({
     define: { __APP_VERSION__: APP_VERSION },
     plugins: [react()],
     build: {
+      emptyOutDir: false,
       rollupOptions: { input: { index: resolve(__dirname, 'src/renderer/index.html') } }
     }
   }

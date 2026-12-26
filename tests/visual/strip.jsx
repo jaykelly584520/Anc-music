@@ -42,8 +42,8 @@ export async function testStrip({root, queue, usePlayer, settle}) {
     const title=find('.np-title-text'), format=find('.np-format'), key=box('.play-btn')
     const font = selector => parseFloat(getComputedStyle(find(selector)).fontSize)
     const text = [font('.np-title-text'),font('.np-meta'),format && font('.np-format')]
-    const maxSong = variant==='hour' ? 11.5 : 11
-    if (text[0]>maxSong || text[1]>maxSong-1 || text[2]>8.5 || parseInt(getComputedStyle(title).fontWeight)>450)
+    const songSize = variant==='hour' ? 12.5 : 12
+    if (text[0]!==songSize || text[1]!==songSize-1 || text[2]>8.5 || parseInt(getComputedStyle(title).fontWeight)>450)
       issues.push('typography '+text.join('/'))
     const center=Math.round(key.x+key.width/2)
     if(!first)first=center
@@ -67,7 +67,8 @@ export async function testStrip({root, queue, usePlayer, settle}) {
       toggle.click()
       await settle(65)
     }
-    if(b.width!==Math.min(680,innerWidth-20) || b.height!==54 || dock.scrollWidth>dock.clientWidth || dock.scrollHeight>dock.clientHeight+1) issues.push('bar overflow')
+    if(b.width!==Math.min(760,innerWidth-20) || b.height!==60 || key.width!==34 || key.height!==34 ||
+        dock.scrollWidth>dock.clientWidth || dock.scrollHeight>dock.clientHeight+1) issues.push('bar overflow')
     if(!title.clientWidth || (track===long && (title.scrollWidth<=title.clientWidth || title.title!==track.title ||
       getComputedStyle(title).textOverflow!=='ellipsis' || title.clientHeight>16))) issues.push('title')
     if (track===long && innerWidth>=700 && (!format?.closest('.np-meta') ||

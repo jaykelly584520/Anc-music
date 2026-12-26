@@ -4,7 +4,7 @@
   --ui-body: calc(12px + var(--ui-step));
   --ui-small: calc(11.5px + var(--ui-step));
   --ui-caption: calc(10.5px + var(--ui-step));
-  --player-h: 54px;
+  --player-h: 60px;
   --sidebar-w: clamp(194px,16vw,246px);
   --accent: #8166ee;
   --accent-2: #609eff;
@@ -163,11 +163,11 @@ button:focus-visible, [role="slider"]:focus-visible { outline: 2px solid var(--t
 .app .btn:not(:disabled):active { transform: scale(.97) }
 /* 三栏等分左右空间。中间只放对称的切歌和播放键，时间紧凑居于队列与工具之间。 */
 .app .player {
-  --pb-key:26px; --pb-art:32px; --pb-codec:#e3c289;
-  --transport-gap:12px; --tool-gap:3px; --wing-gap:6px;
+  --pb-key:30px; --pb-art:36px; --pb-codec:#e3c289;
+  --transport-gap:13px; --tool-gap:3px; --wing-gap:6px;
   position:relative;inset:auto;transform:none;margin:0 auto 6px;
   display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
-  align-items:center;gap:var(--wing-gap);height:var(--player-h);width:min(680px,calc(100% - 20px));max-width:none;
+  align-items:center;gap:var(--wing-gap);height:var(--player-h);width:min(760px,calc(100% - 20px));max-width:none;
   padding:5px 10px 11px;background:var(--bar);border:1px solid var(--line);border-radius:14px;
   box-shadow:0 4px 18px #0002,inset 0 1px 0 #ffffff09;
   backdrop-filter:blur(20px) saturate(135%);color:var(--text);-webkit-app-region:no-drag
@@ -182,12 +182,12 @@ button:focus-visible, [role="slider"]:focus-visible { outline: 2px solid var(--t
 .app .player .pb-track {gap:3px}
 .app .player .pb-track .icon-btn {width:min(24px,var(--pb-key))}
 .app .player .pb-track .np {flex:1;max-width:none;gap:7px;margin:0}
-.app .player .pb-track .np-art {width:var(--pb-art);height:var(--pb-art);border-radius:6px;box-shadow:0 1px 5px #0002}
+.app .player .pb-track .np-art {width:var(--pb-art);height:var(--pb-art);border-radius:7px;box-shadow:0 1px 5px #0002}
 .app .player .pb-expand {padding:3px}
 .app .player .pb-expand svg {width:12px;height:12px}
 .app .player .np-text {min-width:0;flex:1;text-align:left}
 .app .player .np-text .np-title {
-  width:100%;font-size:calc(11px + var(--ui-step) * .25);font-weight:450;line-height:15px;
+  width:100%;font-size:calc(12px + var(--ui-step) * .25);font-weight:450;line-height:15px;
   color:var(--text);text-shadow:none;gap:5px;cursor:default;text-decoration:none;overflow:visible
 }
 .app .player .np-title-text {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit;line-height:inherit;color:inherit;text-align:start;padding:0}
@@ -195,7 +195,7 @@ button:focus-visible, [role="slider"]:focus-visible { outline: 2px solid var(--t
 .app .player .np-title-text:disabled {opacity:1;cursor:default}
 .app .player .np-text .np-meta {
   width:100%;min-width:0;gap:5px;color:var(--text-2);text-shadow:none;
-  margin:0;font-size:calc(10px + var(--ui-step) * .25);font-weight:400;line-height:14px
+  margin:0;font-size:calc(11px + var(--ui-step) * .25);font-weight:400;line-height:14px
 }
 /* 歌手和专辑各占一列。短名称只占所需宽度，双长名称分别截断。 */
 .app .player .pb-byline {overflow:hidden}
@@ -236,25 +236,28 @@ button:focus-visible, [role="slider"]:focus-visible { outline: 2px solid var(--t
 [data-theme="light"] .app > .player {--pb-codec:#855716}
 .app .player .pb-quality button:is(:hover,:focus-visible) {background:var(--panel-hover);color:var(--text)}
 .app .player .pb-buttons {gap:var(--transport-gap)}
-.app .player .play-btn {width:30px;height:30px;background:var(--text);color:var(--bg);box-shadow:none}
-.app .player .icon-btn {flex:none;width:var(--pb-key);height:28px;border-radius:7px}
-.app .player .icon-btn svg {width:15px;height:15px}
-.app .player .play-btn svg {width:15px;height:15px}
+.app .player .play-btn {width:34px;height:34px;background:var(--text);color:var(--bg);box-shadow:none}
+.app .player .icon-btn {flex:none;width:var(--pb-key);height:30px;border-radius:7px}
+.app .player .icon-btn svg {width:16px;height:16px}
+.app .player .play-btn svg {width:16px;height:16px}
 .app .player .pb-right {justify-content:flex-end;gap:var(--tool-gap)}
 .app .player .pb-right [data-queue-toggle] {margin-inline-start:calc(var(--transport-gap) - var(--wing-gap))}
 .app .player .pb-right .sleep-left {top:-9px;right:-5px;font-size:8px;line-height:11px;padding-inline:3px}
 .app .player .pb-volume {gap:3px;flex:none}
-.app .player .pb-volume .vol-slider {display:flex;align-items:center;width:54px;height:24px}
+.app .player .pb-volume .vol-slider {display:flex;align-items:center;width:60px;height:26px}
 .app .player .pb-volume .slider {height:24px}
-.app .player .slider-track {height:2.5px}
-.app .player .slider-knob {width:8px;height:8px}
-.app .player .slider-tip {font-size:10px;font-weight:550;padding:3px 7px;border-radius:6px;bottom:40px}
+.app .player .slider-track {height:3px}
+.app .player .slider-knob {width:9px;height:9px}
+.app .player .slider-tip {
+  font-size:10px;font-weight:550;padding:3px 7px;border-radius:6px;
+  bottom:calc(var(--player-h) / 2 + 16px)
+}
 .app .player .slider:focus-visible {outline:1px solid currentColor;outline-offset:-1px;border-radius:4px}
 .app .player .slider:focus-visible .slider-knob {transform:translate(-50%,-50%) scale(1)}
 /* 进度线贴底，保留单独的拖动区。时间并在右侧，不再单占一排。 */
 .app .player .progress-row {flex:none;width:auto;gap:0;margin-inline:auto;padding-inline:0}
 .app .player .progress-row .time {
-  width:auto;font-size:10px;line-height:24px;color:var(--text-2);text-shadow:none;
+  width:auto;font-size:11px;line-height:26px;color:var(--text-2);text-shadow:none;
   white-space:nowrap;font-variant-numeric:tabular-nums
 }
 .app .player .progress-row .time-toggle {color:var(--text-3)}
@@ -266,8 +269,8 @@ button:focus-visible, [role="slider"]:focus-visible { outline: 2px solid var(--t
 .app .player .progress-row .slider {
   position:absolute;inset:auto 14px -1px;max-width:none;height:12px;z-index:1
 }
-.app .player .progress-row .slider-track {height:2px;transition:height .12s}
-.app .player .progress-row .slider:is(:hover,:focus-visible) .slider-track {height:3px}
+.app .player .progress-row .slider-track {height:2.5px;transition:height .12s}
+.app .player .progress-row .slider:is(:hover,:focus-visible) .slider-track {height:3.5px}
 .app .player .progress-row .slider-tip {bottom:calc(var(--player-h) + 5px)}
 .ctx-menu[data-above] {transform-origin:bottom right}
 .ctx-menu[data-above] .ctx-sub {top:auto;bottom:-6px;max-width:230px;max-height:min(260px,45vh);transform-origin:bottom right}
@@ -276,6 +279,11 @@ button:focus-visible, [role="slider"]:focus-visible { outline: 2px solid var(--t
 .ctx-has-sub:hover::before {content:"";position:absolute;top:0;bottom:0;right:100%;width:7px}
 @media(max-width:1119px) {
   .sidebar.collapsed .nav-item {gap:0}
+}
+@media(max-width:759px) {
+  .app .player {--pb-key:26px;--pb-art:32px;--transport-gap:12px}
+  .app .player .pb-volume .vol-slider {width:54px}
+  .app .player .progress-row .time {font-size:10px}
 }
 @media(max-width:699px) {
   .app .player {--transport-gap:9px;--tool-gap:1px;--wing-gap:5px}

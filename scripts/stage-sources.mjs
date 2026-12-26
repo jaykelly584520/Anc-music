@@ -27,7 +27,7 @@ for (const dir of [vendor, sourceModule, 'src/renderer', 'src/shared', 'src/main
 for (const file of [
   'package.json', 'package-lock.json', 'electron.vite.config.ts', 'electron-builder.yml',
   'tsconfig.json', 'tsconfig.node.json', 'tsconfig.web.json', 'build/icon.png', 'build/icon.ico',
-  'scripts/build-apple.mjs', 'scripts/folia-css.mjs', 'scripts/stage-sources.mjs', 'scripts/clean-package.cjs'
+  'scripts/build-apple.mjs', 'scripts/folia-css.mjs', 'scripts/stage-sources.mjs', 'scripts/clean-out.mjs', 'scripts/clean-package.cjs'
 ]) read(file)
 for (const name of ['LICENSE', 'LICENSE-api.txt', 'NOTICE.md', 'sources-0.8.2.zip', 'qishui/index.cjs']) {
   assert(files[sourceModule + '/' + name], name)

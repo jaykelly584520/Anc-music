@@ -2,10 +2,16 @@
 
 Windows 桌面音乐播放器，支持飞牛音乐、本地音乐、在线音源和自建音乐服务器。使用 Electron、React 和 TypeScript 构建。
 
-## 2.14.17
+## 2.14.20
+
+- 打开播放页的「特效」，首先看到 22 款沉浸式歌词。上方的左右箭头可切换相邻特效，下方保留 8 款播放页样式。
+- 面板每次打开都居中，卡片悬停时保持原尺寸。拖动顶部可临时移动面板，双击顶部回到中央。
+- 底部控制条略微加大，常规窗口下宽 760 像素、高 60 像素。窄窗口会收紧间距，播放键始终居中。
+- QQ 音乐网页登录后，如果暂时取不到昵称，Anc 在确认登录凭据和账号一致后显示 QQ 号。切换账号或退出后会丢弃旧的验证结果。
+
+## 播放效果
 
 - 新增封面流光、环形频谱、流体彩墨和回声幻境。播放页和卡片显示当前歌曲的真实封面。没有封面时显示曲目信息。删除玻璃样式，旧设置迁移到封面流光。
-- 8 张播放样式卡片和 22 张沉浸式歌词卡片都缩小了。悬停只在卡片内预览，面板仍可拖动。
 - 「设置 → 歌词」支持弹性、平滑、即时三种换行和逐字浮光。间奏显示倒计时和光点。跳转时歌词直接定位。
 - Apple Music 可在 Anc 主窗口登录和播放。收起后，可用顶部迷你条暂停、继续或停止。
 
@@ -23,11 +29,11 @@ Windows 桌面音乐播放器，支持飞牛音乐、本地音乐、在线音源
 - Apple Music 默认为「Anc 内播放」。在「设置 → 音源与账号」打开 Apple Music 登录，选歌后在内置官方页面点播放。首次升级需要重新登录。Windows 版使用独立的 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 配置目录，登录和订阅均由苹果处理。可播放内容取决于订阅、地区和设备。也可选系统浏览器或仅试听。
 - 唱片墙按实际播放顺序选曲。环形频谱从 Anc 音频分析器读取 72 个频段。Apple Music 官方页面独立播放订阅歌曲，Anc 无法为这些音频提供实时频谱和同步歌词。
 
-**[下载 Windows x64 安装包](https://github.com/jaykelly584520/Anc-music/releases/download/v2.14.17/anc-win-x64-2.14.17.exe)** · [查看本版变更](docs/2.14.17-更新说明.txt) · [最新发行版](https://github.com/jaykelly584520/Anc-music/releases/latest)
+**[下载 Windows x64 安装包](https://github.com/jaykelly584520/Anc-music/releases/download/v2.14.20/anc-win-x64-2.14.20.exe)** · [查看本版变更](docs/2.14.20-更新说明.txt) · [最新发行版](https://github.com/jaykelly584520/Anc-music/releases/latest)
 
 已有用户可在「设置 → 系统与更新」检查更新。客户端从公开发行版下载 `anc-stable.json`，验证签名，再校验安装包版本、大小和 SHA-256。
 
-2.14.17 安装包的 SHA-256 为 `ba40922b9ce17fef2d3942ce3a61c29308ab3a0a681a75e420deb7894abb6eea`。本版没有 Windows 发布者证书，安装时可能显示未知发布者。
+可在 [2.14.20 发行页](https://github.com/jaykelly584520/Anc-music/releases/tag/v2.14.20) 核对安装包的 SHA-256。本版没有 Windows 发布者证书，安装时可能显示未知发布者。
 
 ## 本地开发
 

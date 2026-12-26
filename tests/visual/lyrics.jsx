@@ -58,7 +58,7 @@ const tick = () => new Promise(resolve => requestAnimationFrame(resolve))
 function inspect(scene, key, expected) {
   const failures = []
   const bar = scene.querySelector('.imm-dock')?.getBoundingClientRect()
-  if (!bar || scene.querySelectorAll('.imm-dock').length !== 1 || bar.width > 680 || bar.height > 54 ||
+  if (!bar || scene.querySelectorAll('.imm-dock').length !== 1 || bar.width !== Math.min(760, innerWidth-20) || bar.height !== 60 ||
       Math.abs(bar.left + bar.width/2 - innerWidth/2) > 1 || bar.bottom > innerHeight) failures.push('control bar')
   if (scene.querySelector('.imm-cue,.imm-brava-ctl,.imm-chrome')) failures.push('duplicate text or controls')
   if (scene.textContent.includes('/*')) failures.push('comment rendered')
@@ -266,7 +266,7 @@ async function run() {
     const box=main.getBoundingClientRect()
     const issues=[]
     if (!volume.offsetWidth || volume.getAttribute('aria-valuetext')!=='45%') issues.push('Lost volume or level')
-    if(main.scrollWidth>main.clientWidth || box.height>54 || box.width>680) issues.push('Height or overflow '+box.height)
+    if(main.scrollWidth>main.clientWidth || box.height!==60 || box.width!==Math.min(760,innerWidth-20)) issues.push('Height or overflow '+box.height)
     await window.fixture.frame('controls-main',{issues,bar:[box.x,box.y,box.width,box.height]})
     const source = queue.slice(0,5).map((item,i)=>({...item,title:'曲目 '+i}))
     usePlayer.setState({queue:source, mode:'shuffle', index:3, playOrder:[0,1,2,3,4], showQueue:true})

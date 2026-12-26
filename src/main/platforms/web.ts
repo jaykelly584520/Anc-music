@@ -47,32 +47,46 @@ const allowedHost = (def: PlatformDef, host: string): boolean =>
   def.cookieHosts.some(h => within(host, bareHost(h)))
 
 // 只检查能发往曲库首页的凭据。设备标识和第三方授权页的同名 cookie 不代表该站已登录。
-async function authCookies(def: PlatformDef): Promise<string[]> {
+async function authCookies(def: PlatformDef) {
+  const empty = { tickets: [] as string[], account: '' }
   try {
     const host = new URL(def.homeUrl).hostname
     const all = await sessionOf(def.id).cookies.get({ url: def.homeUrl })
-    return all.filter(c => {
+    const valid = all.filter(c => {
       const domain = bareHost(c.domain || '')
       return domain && allowedHost(def, domain) && (c.hostOnly ? host === domain : within(host, domain)) &&
-        def.cookieNames.includes(c.name) && c.value.trim() &&
-        (c.expirationDate === undefined || c.expirationDate > Date.now() / 1000)
-    }).map(c => JSON.stringify([c.domain, c.path, c.name, c.value])).sort()
+        c.value.trim() && (c.expirationDate === undefined || c.expirationDate > Date.now() / 1000)
+    })
+    const accounts = new Set(valid.filter(c => c.name === def.accountFromCookie)
+      .map(c => c.value.trim().replace(/^o/i, '')))
+    // QQ 同一分区若出现多个不同的账号，等登录状态稳定后再验证。
+    if (accounts.size > 1) return empty
+    const [id] = accounts
+    const account = id && /^[1-9]\d{3,}$/.test(id) ? id : ''
+    // 只有明确知道是同一 QQ 账号时才允许验证期间刷新票据值。
+    const tickets = valid.filter(c => def.cookieNames.includes(c.name))
+      .map(c => JSON.stringify([c.domain, c.path, c.name, account ? null : c.value])).sort()
+    return { tickets, account }
   } catch {
-    return []
+    return empty
   }
 }
 
 /** 请求期间退出或换号时，不能把旧请求的账号写回新会话。 */
-async function resolveProfile(def: PlatformDef, before: string[]): Promise<ProbeResult | null> {
-  if (!before.length) return null
+async function resolveProfile(def: PlatformDef, before: Awaited<ReturnType<typeof authCookies>>): Promise<ProbeResult | null> {
+  if (!before.tickets.length) return null
+  let profile: ProbeResult | null = null
   try {
-    const profile = await def.probe(sessionOf(def.id))
-    if (!profile?.account?.trim()) return null
-    const after = await authCookies(def)
-    return before.length === after.length && before.every((key, i) => key === after[i]) ? profile : null
+    profile = await def.probe(sessionOf(def.id))
   } catch {
-    return null
+    // 网页可能暂时无法返回昵称，仍需重新确认当前会话。
   }
+  const after = await authCookies(def)
+  if (before.account !== after.account || before.tickets.length !== after.tickets.length ||
+    !before.tickets.every((key, i) => key === after.tickets[i])) return null
+  if (profile?.account?.trim()) return profile
+  if (def.id === 'qq' && after.account) return { account: 'QQ ' + after.account, detail: 'QQ音乐 · 网页会话' }
+  return null
 }
 
 /**
@@ -137,8 +151,8 @@ export function webLogin(
       checking = false
       if (settled) return
       if (profile) finish({ linked: true, ...profile })
-      else if (closed) finish({ linked: false, reason: before.length ? 'unverified' : 'closed' })
-      else poll = setTimeout(check, before.length ? 4000 : 800)
+      else if (closed) finish({ linked: false, reason: before.tickets.length ? 'unverified' : 'closed' })
+      else poll = setTimeout(check, before.tickets.length ? 4000 : 800)
     }
 
     win.on('closed', () => {

@@ -110,6 +110,35 @@ test('旧窗口取消和账号变更时丢弃迟到的验证响应', async () =>
   assert.equal(await sync, null)
 })
 
+test('QQ 音乐验证期间同账号可刷新票据，昵称暂不可用时显示账号', async () => {
+  const uin = { ...auth, name: 'uin', value: 'o1234567' }
+  cookies = [auth, uin]
+  const profile = await web.probeLinked({ ...base, probe: async () => {
+    cookies = [uin, { ...auth, value: 'refreshed' }]
+    return { account: '昵称' }
+  } })
+  assert.equal(profile.account, '昵称')
+  const fallback = await web.probeLinked({ ...base, probe: async () => { throw Error('offline') } })
+  assert.deepEqual(fallback, { account: 'QQ 1234567', detail: 'QQ音乐 · 网页会话' })
+  for (const invalid of [{ value: 'o0' }, { value: 'guest' }, { expirationDate: 1 }, { domain: '.fakeqq.com' }]) {
+    cookies = [auth, { ...uin, ...invalid }]
+    assert.equal(await web.probeLinked({ ...base, probe: async () => null }), null)
+  }
+})
+
+test('QQ 音乐换号、退出、标识冲突或丢失时不使用旧账号', async () => {
+  const uin = { ...auth, name: 'uin', value: '1234567' }
+  const next = { ...uin, value: '7654321' }
+  for (const replacement of [[auth, next], [uin], [], [auth], [auth, uin, next]]) {
+    cookies = [auth, uin]
+    const profile = await web.probeLinked({ ...base, probe: async () => {
+      cookies = replacement
+      return { account: '旧昵称' }
+    } })
+    assert.equal(profile, null)
+  }
+})
+
 test('手动导入不会将其他域凭据写到当前站点，也不借旧会话误报成功', async () => {
   assert.equal(await web.importCookies(base, JSON.stringify([{ ...auth, domain: 'other.invalid' }])), 0)
   assert.equal(await web.importCookies(base, 'uin=1234'), 0)

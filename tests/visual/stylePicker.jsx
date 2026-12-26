@@ -56,10 +56,23 @@ export async function testPicker({usePlayer,settle,frame,keys}) {
     await waitFor(isOpen,'open')
     await settle(190)
     check(overlayTop()==='fx-menu','overlay order')
+    const b=panel()
+    check(Math.abs(b.left+b.width/2-innerWidth/2)<1 && Math.abs(b.top+b.height/2-innerHeight/2)<1,'open centered')
   }
   await open()
   const cards=[...document.querySelectorAll('.np-fx-chip')]
   check(cards.length===keys.length+pages.length,'card total')
+  const lyrics=$('.np-fx-group[data-group=imm]'), page=$('.np-fx-group[data-group=page]')
+  check($('.np-fx-head .np-fx-label').textContent==='沉浸式歌词' &&
+    page.querySelector('.np-fx-label').textContent==='播放页样式' && lyrics.nextElementSibling===page,'lyrics first')
+  check(document.querySelectorAll('.np-fx-head .np-fx-step button').length===2,'lyric navigation')
+  if(innerWidth>=672) {
+    check(lyrics.querySelector('button').offsetWidth>page.querySelector('button').offsetWidth,'lyrics prominence')
+    const last=lyrics.querySelector('button:last-child')
+    const first=[...lyrics.querySelectorAll('button')].find(e=>e.offsetTop===last.offsetTop)
+    check(Math.abs(first.getBoundingClientRect().left+last.getBoundingClientRect().right-innerWidth)<2,'center last row')
+    check(page.querySelector('button').offsetTop===page.querySelector('button:last-child').offsetTop,'compact page row')
+  }
   const handle=$('.np-fx-handle')
   check(document.activeElement===handle,'opening focus')
   const tab=(node,shiftKey)=>node.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey,bubbles:true,cancelable:true}))
@@ -103,6 +116,16 @@ export async function testPicker({usePlayer,settle,frame,keys}) {
   await settle(100)
   check(!$('.np-fx-zoom') && !$('.np-fx-chip .record-stage[data-running="1"]'),'hover recovery')
   const at=panel()
+  await window.fixture.resize(2448,1240)
+  await waitFor(()=>Math.abs(innerWidth-2448)<2 && bounded(),'wide resize')
+  await settle(180)
+  const wide=panel()
+  check(Math.abs(wide.left+wide.width/2-innerWidth/2)<1 && Math.abs(wide.top+wide.height/2-innerHeight/2)<1 &&
+    wide.width===640 && wide.height<innerHeight-32,'wide centered')
+  await shot('wide')
+  await window.fixture.resize(...frame)
+  await waitFor(()=>Math.abs(innerWidth-frame[0])<=1 && bounded(),'restore before dragging')
+  await settle(110)
   await drag(innerWidth-2,innerHeight-2)
   check(panel().x>at.x+5 || panel().y>at.y+5,'position changed')
   await shot('dragged')
@@ -187,4 +210,13 @@ export async function testPicker({usePlayer,settle,frame,keys}) {
   $('.np-fx-exit').click()
   usePlayer.setState({index:0,queue,config:original})
   await settle(80)
+  for (const [label, from, to] of [['上一档',0,keys.length-1],['下一档',keys.length-1,0]]) {
+    usePlayer.setState({immersiveStyle:keys[from]})
+    await settle(40)
+    await open()
+    await click('.np-fx-step [aria-label="'+label+'"]')
+    check(!isOpen() && state().immersive==='window' && state().immersiveStyle===keys[to],label)
+    state().setImmersive(false)
+    await settle(65)
+  }
 }

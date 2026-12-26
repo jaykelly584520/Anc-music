@@ -144,17 +144,6 @@ export default function NowPlaying(): React.JSX.Element {
           current={STYLES.find((s) => s.key === style)?.label ?? '黑胶'}
           groups={[
             {
-              key: 'page',
-              label: '播放页样式',
-              items: STYLES.map(s => ({
-                key: s.key,
-                label: s.label,
-                preview: active => <PagePreview kind={s.key} cover={cover} slots={cfSlots} demonstrate={active} />
-              })),
-              current: style,
-              onPick: (k) => void patchConfig({ nowPlayingStyle: k as NowPlayingStyle })
-            },
-            {
               key: 'imm',
               label: '沉浸式歌词',
               items: IMM_STYLES.map((s) => ({
@@ -170,9 +159,19 @@ export default function NowPlaying(): React.JSX.Element {
                 setImmersiveStyle(k as ImmStyleKey)
                 setImmersive('window')
               }
+            },
+            {
+              key: 'page',
+              label: '播放页样式',
+              items: STYLES.map(s => ({
+                key: s.key,
+                label: s.label,
+                preview: active => <PagePreview kind={s.key} cover={cover} slots={cfSlots} demonstrate={active} />
+              })),
+              current: style,
+              onPick: (k) => void patchConfig({ nowPlayingStyle: k as NowPlayingStyle })
             }
           ]}
-          tip="悬停时在卡片内预览 · 拖动顶部移动面板 · 双击顶部复位"
         />
         <div className="np-top-right">
           <div className="np-winbtns">

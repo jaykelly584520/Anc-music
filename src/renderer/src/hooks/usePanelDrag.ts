@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
 
 // Keep the panel inside the player, even if the window changes monitor or scale.
-// The offset belongs to the open player, never to a particular desktop/monitor.
+// A new dialog opens at the center, even if a previous one was dragged.
 export function usePanelDrag(open: boolean) {
   const panel = useRef<HTMLDivElement>(null)
   const offset = useRef({ x: 0, y: 0 })
@@ -26,7 +26,8 @@ export function usePanelDrag(open: boolean) {
     if (!open || !el) return
     const fit = (): void => move(offset.current.x, offset.current.y)
     const cancel = (): void => { drag.current = null }
-    el.style.translate = offset.current.x + 'px ' + offset.current.y + 'px'
+    offset.current = { x: 0, y: 0 }
+    el.style.translate = '0px 0px'
     fit()
     const observer = new ResizeObserver(fit)
     observer.observe(el)

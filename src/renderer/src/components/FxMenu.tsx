@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { GripHorizontal, X } from 'lucide-react'
+import { AudioLines, ChevronLeft, ChevronRight, GripHorizontal, X } from 'lucide-react'
 import { useOverlayLayer } from '../hooks/overlayStack'
 import { usePanelDrag } from '../hooks/usePanelDrag'
 import './stylePicker.css'
@@ -23,10 +23,9 @@ export type FxGroup = {
 type Props = {
   groups: FxGroup[]
   current: string
-  tip?: string
 }
 
-export default function FxMenu({ groups, current, tip }: Props): React.JSX.Element {
+export default function FxMenu({ groups, current }: Props): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [hover, setHover] = useState<string | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -57,6 +56,17 @@ export default function FxMenu({ groups, current, tip }: Props): React.JSX.Eleme
     close()
   }
 
+  const stepButtons = (g: FxGroup) => g.step && g.items.length > 1 && (
+    <span className="np-fx-step">
+      <button type="button" aria-label="上一档" title="上一款歌词特效" onClick={() => stepGroup(g, -1)}>
+        <ChevronLeft size={15} aria-hidden="true" />
+      </button>
+      <button type="button" aria-label="下一档" title="下一款歌词特效" onClick={() => stepGroup(g, 1)}>
+        <ChevronRight size={15} aria-hidden="true" />
+      </button>
+    </span>
+  )
+
   return (
     <div className={open ? 'np-fx open' : 'np-fx'}>
       <button
@@ -80,14 +90,17 @@ export default function FxMenu({ groups, current, tip }: Props): React.JSX.Eleme
 
       {open && <>
         <div className="np-fx-dismiss" aria-hidden="true" onClick={close} />
-        <div className="np-fx-pop" role="dialog" aria-modal="true" aria-label="播放页样式与沉浸式歌词"
+        <div className="np-fx-pop" role="dialog" aria-modal="true" aria-label="沉浸式歌词与播放页样式"
           ref={panel} onKeyDown={keepFocus}>
           <div className="np-fx-head">
             <button type="button" className="np-fx-handle" autoFocus {...handle}
               title="按住拖动，双击复位" aria-label="移动样式面板，方向键移动，回车复位">
+              <AudioLines className="np-fx-icon" size={18} aria-hidden="true" />
               <span className="np-fx-label">{groups[0].label}</span>
-              <GripHorizontal size={19} strokeWidth={1.65} aria-hidden="true" />
+              <span className="np-fx-count">{groups[0].items.length}</span>
+              <GripHorizontal className="np-fx-grip" size={19} strokeWidth={1.65} aria-hidden="true" />
             </button>
+            {stepButtons(groups[0])}
             <button type="button" className="np-fx-exit" aria-label="关闭样式面板" title="关闭" onClick={close}>
               <X size={16} strokeWidth={1.6} aria-hidden="true" />
             </button>
@@ -97,12 +110,8 @@ export default function FxMenu({ groups, current, tip }: Props): React.JSX.Eleme
               <div className="np-fx-group" key={g.key} data-group={g.key} role="group" aria-label={g.label}>
                 {i > 0 && <div className="np-fx-row">
                   <span className="np-fx-label">{g.label}</span>
-                  {g.step && g.items.length > 1 && (
-                    <span className="np-fx-step">
-                      <button type="button" aria-label="上一档" title="上一档" onClick={() => stepGroup(g, -1)}>‹</button>
-                      <button type="button" aria-label="下一档" title="下一档" onClick={() => stepGroup(g, 1)}>›</button>
-                    </span>
-                  )}
+                  <span className="np-fx-count">{g.items.length}</span>
+                  {stepButtons(g)}
                 </div>}
                 <div className="np-fx-chips">
                   {g.items.map((it) => (
@@ -126,7 +135,6 @@ export default function FxMenu({ groups, current, tip }: Props): React.JSX.Eleme
                 </div>
               </div>
             ))}
-            {tip ? <p className="np-fx-tip">{tip}</p> : null}
           </div>
         </div>
       </>}

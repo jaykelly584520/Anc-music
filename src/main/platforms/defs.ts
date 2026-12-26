@@ -129,6 +129,7 @@ export const PLATFORM_DEFS: PlatformDef[] = [
     homeUrl: 'https://y.qq.com/',
     cookieNames: ['qm_keyst', 'qqmusic_key'],
     cookieHosts: ['.qq.com', '.y.qq.com'],
+    accountFromCookie: 'uin',
     windowTitle: '登录 QQ 音乐',
     clickText: '登录',
     methods: 'QQ / 微信扫码',

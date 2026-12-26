@@ -44,7 +44,7 @@ for (const [filename,bytes] of Object.entries(archive)){
   assert(!/(?:^|\/)\.|\.bak$|\.orig$|\/node_modules|\.(?:pfx|dpapi|key|sqlite|log)$/.test(filename),filename)
   assert(fs.readFileSync(filename).equals(bytes),filename)
 }
-for(const file of ['src/main/index.ts','src/main/platforms/appleNative/ApplePlayer.cs','scripts/build-apple.mjs','src/preload/index.ts','vendor/folium-qishui-1.0.2/qishui/index.cjs',
+for(const file of ['src/main/index.ts','src/main/platforms/appleNative/ApplePlayer.cs','scripts/build-apple.mjs','scripts/clean-out.mjs','src/preload/index.ts','vendor/folium-qishui-1.0.2/qishui/index.cjs',
                   'vendor/folium-qishui-1.0.2/sources-0.8.2.zip','src/renderer/src/App.tsx']) assert(archive[file], file)
 const installer = path.join(folder,name+'-'+version+'-安装包.exe')
 const digest = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')

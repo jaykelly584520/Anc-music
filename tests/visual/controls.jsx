@@ -29,7 +29,7 @@ export async function testControls({usePlayer, tick, settle, sample, changes}) {
   await settle(1400)
   mouse()
   const dock = $('.imm-dock')
-  assert(dock && dock.offsetWidth<=680 && dock.offsetHeight===54 && dock.scrollWidth<=dock.clientWidth, 'Sizing')
+  assert(dock && dock.offsetWidth===Math.min(760, innerWidth-20) && dock.offsetHeight===60 && dock.scrollWidth<=dock.clientWidth, 'Sizing')
   assert(dock.querySelector('.np-format').textContent==='FLAC', 'Format label should only show encoding')
   assert(!$('.imm-cue'),'Bottom echo')
   assert(dock.matches('.player') && dock.querySelector('.pb-mode').getBoundingClientRect().left <
@@ -43,7 +43,8 @@ export async function testControls({usePlayer, tick, settle, sample, changes}) {
   assert(labels.title.includes('44.1 kHz') && labels.title.includes('962 kbps'),'Missing playback details')
   const title = dock.querySelector('.np-title-text')
   assert(title.scrollWidth<=title.clientWidth+1,'Clipped four-character song title')
-  assert($('.imm-dock .play-btn').offsetWidth<=30,'Play button larger than compact setting')
+  const play = $('.imm-dock .play-btn')
+  assert(play.offsetWidth===34 && play.offsetHeight===34,'Play button size')
   await capture('start')
   await click('.imm-dock .np-format')
   assert($('.sinfo-mask')?.textContent.includes('962 kbps'),'Quality badge action')

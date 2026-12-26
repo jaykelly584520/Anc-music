@@ -138,7 +138,8 @@ app.whenReady().then(async()=>{
   })
   ipcMain.handle('fixture-resize',(e,width,height)=>{
     if(e.sender!==view.webContents || !/^(framing|menu)-/.test(label) || !view.webContents.isOffscreen() ||
-      ![width,height].every(n=>Number.isInteger(n)&&n>=480&&n<=1500))throw Error('Invalid test dimensions')
+      ![width,height].every(n=>Number.isInteger(n)&&n>=480&&n<=1500) &&
+        !(label.startsWith('menu-') && width===2448 && height===1240))throw Error('Invalid test dimensions')
     view.setContentSize(Math.round(width*zoomFactor),Math.round(height*zoomFactor))
   })
   view.webContents.on('render-process-gone', (_, d) => {console.error(d);app.exit(2)})

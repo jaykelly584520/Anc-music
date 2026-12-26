@@ -1,6 +1,6 @@
 {
   "name": "anc-music-desktop",
-  "version": "2.14.18",
+  "version": "2.14.20",
   "description": "Anc 桌面音乐播放器",
   "main": "./out/main/index.js",
   "author": "有朝｜設計事務所",
@@ -9,7 +9,7 @@
     "test": "node --experimental-strip-types --test --test-concurrency=3 tests/*.test.mjs",
     "test:lyrics": "node --experimental-strip-types --test tests/*lyrics.test.mjs",
     "dev": "node scripts/build-apple.mjs && electron-vite dev",
-    "build": "node scripts/build-apple.mjs && node scripts/stage-sources.mjs && electron-vite build",
+    "build": "node scripts/build-apple.mjs && node scripts/stage-sources.mjs && node scripts/clean-out.mjs && electron-vite build",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "update:prepare": "node --experimental-strip-types scripts/make-update.mjs",

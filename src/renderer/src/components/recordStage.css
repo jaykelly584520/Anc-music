@@ -313,6 +313,12 @@ button.record-sleeve:focus-visible { outline: 2px solid #b9e5ff; outline-offset:
 .record-lines > strong { font-weight: 650; text-shadow: 0 1px 3px #0005; }
 .record-lines:has(> :last-child:nth-child(3)) { mask-image:none; }
 .record-preview .record-lines .fx-sung { font-size: inherit; white-space:nowrap; }
+/* 单排小预览专注于真实封面，避免把控制键和歌词缩成几个像素。 */
+@container (max-width: 92px) {
+  .record-preview-main { width: 100%; }
+  .record-preview-art { height: 90cqh; margin-top: 0; }
+  .record-preview-copy, .record-lines { display: none; }
+}
 .record-stage[data-running='0'] *, .record-stage[data-running='0'] *::before, .record-stage[data-running='0'] *::after {
   animation-play-state: paused;
 }
