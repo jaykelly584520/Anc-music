@@ -116,6 +116,10 @@ const api = {
   platforms: {
     list: () => ipcRenderer.invoke('platforms:list'),
     openApple: (url?: string) => ipcRenderer.invoke('platforms:apple-open', url),
+    playApple: (region: string, id: string, request: number, volume: number) =>
+      ipcRenderer.invoke('platforms:apple-play', region, id, request, volume),
+    appleLists: (region: string, section: import('../shared/applePanel').AppleCollection, id = '') =>
+      ipcRenderer.invoke('platforms:apple-lists', region, section, id),
     appleBounds: (area: import('../shared/applePanel').AppleRect | null) => ipcRenderer.send('platforms:apple-bounds', area),
     appleCommand: (action: import('../shared/applePanel').ApplePanelAction) => ipcRenderer.send('platforms:apple-command', action),
     onAppleState: (fn: (event: import('../shared/applePanel').ApplePanelEvent) => void) => {
@@ -136,31 +140,33 @@ const api = {
     qrPoll: (id: string, key: string) => ipcRenderer.invoke('platforms:qr-poll', id, key),
     qrCancel: (id: string, key: string) => ipcRenderer.invoke('platforms:qr-cancel', id, key),
     lyric: (id: string, query: string, trackId?: string) => ipcRenderer.invoke('platforms:lyric', id, query, trackId),
-    sync: (id: string) => ipcRenderer.invoke('platforms:sync', id),
+    sync: (id: string, region?: string) => ipcRenderer.invoke('platforms:sync', id, region),
     logout: (id: string) => ipcRenderer.invoke('platforms:logout', id),
     cancel: (id: string) => ipcRenderer.invoke('platforms:cancel', id),
     /** 曲库（v2.10.137）：设置里选定的平台，主界面就从这里取歌 */
-    libSearch: (id: string, kw: string) => ipcRenderer.invoke('platforms:lib-search', id, kw),
-    favoritePlaylists: () => ipcRenderer.invoke('platforms:favorite-playlists'),
-    favorites: (id: string, offset = 0, playlist?: string) => ipcRenderer.invoke('platforms:favorites', id, offset, playlist),
-    setFavorite: (id: string, track: string, liked: boolean, scope: string, playlist?: string,
+    libSearch: (id: string, kw: string, region?: 'cn' | 'tw') => ipcRenderer.invoke('platforms:lib-search', id, kw, region),
+    favorites: (id: string, offset = 0) => ipcRenderer.invoke('platforms:favorites', id, offset),
+    setFavorite: (id: string, track: string, liked: boolean, scope: string,
       metadata?: {title?:string;albumId?:string}) =>
-      ipcRenderer.invoke('platforms:set-favorite', id, track, liked, scope, playlist, metadata),
-    libHome: (id: string, region?: 'cn' | 'tw') => ipcRenderer.invoke('platforms:lib-home', id, region),
+      ipcRenderer.invoke('platforms:set-favorite', id, track, liked, scope, metadata),
+    serverCatalog: (id: string, kind: 'songs' | 'albums' | 'playlists') =>
+      ipcRenderer.invoke('platforms:server-catalog', id, kind),
+    libHome: (id: string, region?: 'cn' | 'tw', part?: 'songs' | 'albums') => ipcRenderer.invoke('platforms:lib-home', id, region, part),
+    sodaRadio: (station: string) => ipcRenderer.invoke('platforms:qishui-radio', station),
     libPlaylistTracks: (id: string, pid: string) =>
       ipcRenderer.invoke('platforms:lib-playlist-tracks', id, pid),
-    libAlbumTracks: (id: string, aid: string) => ipcRenderer.invoke('platforms:lib-album-tracks', id, aid),
+    libAlbumTracks: (id: string, aid: string, region?: 'cn' | 'tw') => ipcRenderer.invoke('platforms:lib-album-tracks', id, aid, region),
     libArtist: (id: string, artistId: string) => ipcRenderer.invoke('platforms:lib-artist', id, artistId),
     libPlaylistMeta: (id: string, pid: string) =>
       ipcRenderer.invoke('platforms:lib-playlist-meta', id, pid),
-    libAlbumMeta: (id: string, aid: string) => ipcRenderer.invoke('platforms:lib-album-meta', id, aid),
+    libAlbumMeta: (id: string, aid: string, region?: 'cn' | 'tw') => ipcRenderer.invoke('platforms:lib-album-meta', id, aid, region),
     libStream: (id: string, trackId: string, requestId: number) => ipcRenderer.invoke('platforms:lib-stream', id, trackId, requestId),
     onAudioSpec: (cb: (requestId: number, spec: Record<string, string | number>) => void) => {
       const handler = (_: Electron.IpcRendererEvent, id: number, spec: Record<string, string | number>): void => cb(id, spec)
       ipcRenderer.on('platforms:audio-spec', handler)
       return () => { ipcRenderer.removeListener('platforms:audio-spec', handler) }
     },
-    /** 自建服务器（v2.10.194）：Navidrome / Subsonic / Audio Station / Emby / Jellyfin */
+    /** 自建服务器（v2.10.194）：Navidrome / Emby / Jellyfin */
     serverGet: (id: string) => ipcRenderer.invoke('platforms:server-get', id),
     serverSave: (id: string, input: { baseUrl: string; username: string; password: string }) =>
       ipcRenderer.invoke('platforms:server-save', id, input),
@@ -214,6 +220,7 @@ const api = {
   },
   app: {
     openExternal: (url: string) => ipcRenderer.invoke('app:open-external', url),
+    openLicenses: () => ipcRenderer.invoke('app:open-licenses'),
     /** v2.11.3：当前渲染模式（硬件加速 / 软件渲染）与 GPU 崩溃计数 */
     gpuInfo: () =>
       ipcRenderer.invoke('app:gpu-info') as Promise<{

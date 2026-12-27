@@ -98,14 +98,15 @@ for (const id of ['emby', 'jellyfin']) {
   })
 }
 
-for (const id of ['navidrome', 'subsonic']) {
-  test(id + ' 登录、列表、搜索回退与特殊字符播放地址', async t => {
+for (const transcoded of [false, true]) {
+  const id = 'navidrome'
+  test('Navidrome 登录、列表、搜索与特殊字符播放地址 ' + (transcoded ? '转码和 search2 回退' : '原始格式和 search3'), async t => {
     const song = { id: 'a /&?', duration: 23.2, title: '夜', suffix: 'FLAC', bitRate: 941, samplingRate: 44100, bitDepth: 16 }
-    if (id === 'subsonic') song.transcodedSuffix = 'opus'
+    if (transcoded) song.transcodedSuffix = 'opus'
     await setup(t, id, (path, q) => {
       if (q.get('u') !== 'demo' || !q.get('t') || !q.get('s') || q.has('p')) return { http: 401 }
       if (path === '/rest/stream.view' && q.get('id') === song.id) return payload
-      const key = id === 'navidrome' ? 'search3' : 'search2'
+      const key = transcoded ? 'search2' : 'search3'
       const replies = {
         ping: {}, getAlbumList2: { albumList2: { album: [{ id: 'album' }] } },
         getPlaylists: { playlists: { playlist: [{ id: 'playlist', coverArt: 'art' }] } },
@@ -125,56 +126,24 @@ for (const id of ['navidrome', 'subsonic']) {
     assert.equal((await api.shSearch(id, '夜')).tracks[0].id, song.id)
     assert.equal((await api.shAlbumTracks(id, 'a')).tracks[0].title, song.title)
     assert.equal((await api.shPlaylistTracks(id, 'p')).tracks[0].id, song.id)
-    assert.deepEqual(quality(await checkStream(id, song.id)), id === 'subsonic'
+    assert.deepEqual(quality(await checkStream(id, song.id)), transcoded
       ? ['opus', undefined, undefined, undefined, undefined] : quality(home.songs[0]))
   })
 }
 
-test('群晖登录表单、过期续签、嵌套标签、歌单和播放', async t => {
-  const id = 'audiostation'
-  let count = 0
-  let sid
-  const song = { id: 'music/1', additional: { song_tag: { artist: '甲', title: '旧时光', album: '歌' },
-    song_audio: { duration: '42', bitrate: 975000, container: 'flac', codec: 'flac', frequency: 44100 } } }
-  await setup(t, id, (path, q, headers, body) => {
-    if (path === '/webapi/entry.cgi' && !q.has('passwd') && new URLSearchParams(body).get('passwd') === 'local&test+') {
-      sid = 'sid-' + ++count
-      return { success: true, data: { sid } }
-    }
-    if (q.get('_sid') !== sid) return { success: false, error: { code: 119 } }
-    if (path.endsWith('/stream.cgi') && q.get('id') === song.id) return payload
-    if (path.endsWith('/playlist.cgi') && q.get('method') === 'getinfo') {
-      return { success: true, data: { playlists: [{ additional: { songs: [song] } }] } }
-    }
-    return { success: true, data: { songs: [song] } }
+test('Navidrome 歌词优先同步主唱，毫秒偏移、无时间行、纯文本', async t => {
+  const id = 'navidrome'
+  await setup(t, id, (path, q) => {
+    if (path !== '/rest/getLyricsBySongId.view') return { http: 404 }
+    const tracks = [{ synced: false, line: [{ value: '无时间' }] }]
+    if (q.get('id') === 'a /&?') tracks.push(
+      { synced: true, kind: 'translation', line: [{ start: 1100, value: '翻译' }] },
+      { synced: true, offset: 100, line: [{ start: 61234, value: '后' }, { value: '缺失' }, { start: 0, value: '先' }] }
+    )
+    return { 'subsonic-response': { status: 'ok', lyricsList: { structuredLyrics: tracks } } }
   })
-  await api.shTest(id)
-  sid = 'expired'
-  assert.equal((await api.shHome(id)).songs[0].duration, 42000)
-  assert.deepEqual(quality((await api.shHome(id)).songs[0]), ['flac', 'flac', 975000, 44100, undefined])
-  assert.equal(count, 2)
-  assert.equal((await api.shSearch(id, '甲')).tracks[0].artist, '甲')
-  assert.equal((await api.shPlaylistTracks(id, 'p')).tracks[0].title, '旧时光')
-  sid = 'expired-again'
-  assert.deepEqual(quality(await checkStream(id, song.id)), ['flac', 'flac', 975000, 44100, undefined])
-  assert.equal((await api.shStream(id, 'different')).format, '')
-  assert.equal(count, 3)
-})
-
-test('Navidrome 与 Subsonic 歌词优先同步主唱，毫秒偏移、无时间行、纯文本', async t => {
-  for (const id of ['navidrome', 'subsonic']) {
-    await setup(t, id, (path, q) => {
-      if (path !== '/rest/getLyricsBySongId.view') return { http: 404 }
-      const tracks = [{ synced: false, line: [{ value: '无时间' }] }]
-      if (q.get('id') === 'a /&?') tracks.push(
-        { synced: true, kind: 'translation', line: [{ start: 1100, value: '翻译' }] },
-        { synced: true, offset: 100, line: [{ start: 61234, value: '后' }, { value: '缺失' }, { start: 0, value: '先' }] }
-      )
-      return { 'subsonic-response': { status: 'ok', lyricsList: { structuredLyrics: tracks } } }
-    })
-    assert.equal(await api.shLyrics(id, 'a /&?'), '[00:00.000]先\n[01:01.134]后')
-    assert.equal(await api.shLyrics(id, 'unsynced'), '')
-  }
+  assert.equal(await api.shLyrics(id, 'a /&?'), '[00:00.000]先\n[01:01.134]后')
+  assert.equal(await api.shLyrics(id, 'unsynced'), '')
 })
 
 test('Jellyfin 与 Emby 原生歌词 ticks、空行和无歌词处理', async t => {
@@ -193,19 +162,25 @@ test('Jellyfin 与 Emby 原生歌词 ticks、空行和无歌词处理', async t 
   }
 })
 
-test('Audio Station 获取本机歌词时保留 LRC，纯文本留给在线播放回退', async t => {
-  await setup(t, 'audiostation', (path, q) => {
-    if (!path.endsWith('/lyrics.cgi') || q.get('method') !== 'getlyrics') return { http: 404 }
-    return { success: true, data: { lyrics: q.get('id') === '42' ? '[00:00.01]凌晨' : '没有时间' } }
-  }, { token: 'demo' })
-  assert.equal(await api.shLyrics('audiostation', '42'), '[00:00.01]凌晨')
-  assert.equal(await api.shLyrics('audiostation', 'empty'), '')
-})
-
-test('群晖无权访问曲库时不能当作空库', async t => {
-  await setup(t, 'audiostation', path => path.endsWith('/entry.cgi')
-    ? { success: true, data: { sid: 'mock' } } : { success: false, error: { code: 105 } })
-  await assert.rejects(api.shTest('audiostation'), /105/)
+test('停用的服务器账号保留原记录，不能读取、修改、清空或经其他协议发起请求', async () => {
+  assert.deepEqual(servers.SERVER_PLATFORMS, ['navidrome', 'emby', 'jellyfin'])
+  const saved = { baseUrl: 'http://localhost:4533', username: 'demo' }
+  const data = new Map()
+  servers.initServers(data)
+  for (const id of ['subsonic', 'audiostation']) {
+    const key = 'server:' + id
+    data.set(key, JSON.stringify(saved))
+    assert.equal(api.isServerPlatform(id), false)
+    assert.equal(servers.getServer(id), null)
+    assert.equal(servers.saveServer(id, { ...saved, username: 'changed' }), null)
+    servers.patchServer(id, { checkedAt: 100 })
+    servers.clearServer(id)
+    assert.equal(data.get(key), JSON.stringify(saved))
+    await assert.rejects(api.shHome(id), /不支持/)
+    await assert.rejects(api.shStream(id, '42'), /不支持/)
+    await assert.rejects(api.shSetFavorite(id, '42', true), /不支持/)
+    assert.equal(await api.shLyrics(id, '42'), '')
+  }
 })
 
 test('无效地址和过期请求不能覆盖保存的配置', async t => {

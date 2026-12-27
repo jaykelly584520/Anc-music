@@ -16,8 +16,7 @@ export const sourceMode = {
   netease: 'library', kugou: 'library', qq: 'library',
   apple: 'subscription',
   spotify: 'official', qishui: 'library',
-  navidrome: 'server', subsonic: 'server', audiostation: 'server',
-  emby: 'server', jellyfin: 'server'
+  navidrome: 'server', emby: 'server', jellyfin: 'server'
 } as const satisfies Record<PlatformSource, 'nas' | 'library' | 'subscription' | 'official' | 'server'>
 
 export function canSwitchSource(id: string): id is PlatformSource {

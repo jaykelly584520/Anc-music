@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { api } from '../api'
+import { api, resetLibraryCache } from '../api'
 import CardGrid from '../components/CardGrid'
 import SortSelect from '../components/SortSelect'
 import { useAsync } from '../hooks'
@@ -27,18 +27,8 @@ export default function Albums(): React.JSX.Element {
   const navigate = usePlayer((s) => s.navigate)
   const playCollection = usePlayer((s) => s.playCollection)
   const nasRev = usePlayer((s) => s.nasRev)
-  const { data, loading, error } = useAsync(async () => {
-    // 翻页拉取全部专辑
-    const first = await api.albums(1, 300)
-    const all = [...first.list]
-    const total = first.total ?? all.length
-    for (let page = 2; all.length < total && page <= 60; page++) {
-      const next = await api.albums(page, 300)
-      if (!next.list.length) break
-      all.push(...next.list)
-    }
-    return all
-  }, [nasRev])
+  const apple = usePlayer(s => s.source === 'apple')
+  const { data, loading, error, reload } = useAsync(api.allAlbums, [nasRev])
 
   const [sort, setSort] = useState<SortKey>('default')
 
@@ -60,13 +50,19 @@ export default function Albums(): React.JSX.Element {
     }
   }, [data, sort])
 
+  if (loading && !data) return <div className="loading"><div className="spinner" />正在读取专辑…</div>
+  if (error || (apple && !albums.length)) return <div className="empty">
+    {error || 'Apple Music 暂未返回专辑榜'} <button className="section-more"
+      onClick={() => { resetLibraryCache(); reload() }}>重新加载</button>
+  </div>
+
   const playAlbum = (guid: string): Promise<void> => playCollection(() => api.albumTracks(guid))
 
   return (
     <>
       <div className="page-head">
         <div>
-          <div className="page-title">专辑</div>
+          <div className="page-title">{apple ? '热门专辑榜' : '专辑'}</div>
           <div className="page-desc">共 {albums.length} 张</div>
         </div>
         <SortSelect value={sort} options={SORTS} onChange={setSort} />

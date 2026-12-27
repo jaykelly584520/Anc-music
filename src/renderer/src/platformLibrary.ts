@@ -21,17 +21,12 @@ export type PlatformSource =
   | 'spotify'
   /** 汽水音乐：主进程的平台 id 是 qishui（不是旧名 soda） */
   | 'qishui'
-  /** 自建 / 第三方音乐服务器（v2.10.194） */
-  | 'navidrome'
-  | 'subsonic'
-  | 'audiostation'
-  | 'emby'
-  | 'jellyfin'
+  | (typeof SELF_HOSTED)[number]
 
 /** 自建服务器：直链是同局域网/内网地址，且不带 CORS 头，播放要经本地代理转一手 */
-export const SELF_HOSTED: string[] = ['navidrome', 'subsonic', 'audiostation', 'emby', 'jellyfin']
+export const SELF_HOSTED = ['navidrome', 'emby', 'jellyfin'] as const
 
-export const isSelfHosted = (id: string): boolean => SELF_HOSTED.includes(id)
+export const isSelfHosted = (id: string): boolean => SELF_HOSTED.some(server => server === id)
 
 export const PL_PREFIX = 'pl:'
 
@@ -88,15 +83,25 @@ interface LibPlaylist {
   cover: string
   count?: number
   creator?: string
+  radioGroup?: string
+  isLiked?: boolean
 }
 
-interface LibHome {
+interface CatalogStatus {
+  trackError?: string
+  albumError?: string
+  catalogNote?: string
+}
+
+type CatalogPage = CatalogStatus & { tracks: Paged<Track>; albums: Paged<Album>; playlists: Paged<Playlist> }
+
+interface LibHome extends CatalogStatus {
   songs: LibTrack[]
   playlists: LibPlaylist[]
   albums: LibAlbum[]
 }
 
-interface LibSearch {
+interface LibSearch extends CatalogStatus {
   tracks: LibTrack[]
   albums: LibAlbum[]
   playlists: LibPlaylist[]
@@ -171,11 +176,40 @@ export function toPlaylist(p: LibPlaylist): Playlist {
     name: p.name,
     coverId: p.cover || undefined,
     trackCount: p.count,
+    ...(p.radioGroup ? { radioGroup: p.radioGroup } : {}),
+    ...(p.isLiked ? { isLiked: true } : {}),
     description: p.creator ? `by ${p.creator}` : undefined,
     sourcePlatform: p.platform,
     platformId: p.id
   } as Playlist
 }
+type AppleGroup = 'personal' | 'editorial'
+export async function appleLists(section:AppleGroup, region:'cn'|'tw'): Promise<Playlist[]> {
+  const result = await unwrap(window.fn.platforms.appleLists(region,section)) as {playlists:LibPlaylist[]}
+  return result.playlists.map(list=>toPlaylist({...list, id:section+':'+list.id}))
+}
+
+// Detail and play-all request the same song list. Share only a pending request,
+// never store an account's private collection in a global catalogue cache.
+const applePending = new Map<string,Promise<{detail:Playlist; songs:Paged<Track>}>>()
+export function appleCollection(guid:string, region:'cn'|'tw') {
+  const key = region + ':' + guid
+  const hit = applePending.get(key)
+  if (hit) return hit
+  const match = /^pl:apple:p:(personal|editorial):((?:p|pl)\.[\w-]+)$/.exec(guid)
+  if (!match) throw new Error('Apple Music 歌单编号无效')
+  const job = unwrap(window.fn.platforms.appleLists(region,match[1] as AppleGroup,match[2])).then(value=>{
+    const record = value as {name:string; cover:string; tracks:LibTrack[]}
+    const list = record.tracks.map(toTrack)
+    if (!list.length) throw new Error('此歌单没有可在 Anc 中读取的曲目')
+    const detail = {guid, name:record.name || 'Apple Music 歌单', coverId:record.cover || list[0].coverId,
+      sourcePlatform:'apple', trackCount:list.length} as Playlist
+    return {detail, songs:page(list,list.length)}
+  }).finally(()=>applePending.delete(key))
+  applePending.set(key,job)
+  return job
+}
+
 const artists = new Map<string, Promise<{ artist: Artist; songs: Paged<Track> }>>()
 export function platformArtist(guid: string) {
   const p = parseGuid(guid)
@@ -194,11 +228,24 @@ export function platformArtist(guid: string) {
 
 const page = <T>(list: T[], total = list.length): Paged<T> => ({ list, total })
 
+// 首页只取预览，用户进入“全部”时才请求个人服务器的完整目录。
+export const serverCatalog = {
+  songs: async (id: PlatformSource) => (await unwrap<LibTrack[]>(window.fn.platforms.serverCatalog(id, 'songs'))).map(toTrack),
+  albums: async (id: PlatformSource) => (await unwrap<LibAlbum[]>(window.fn.platforms.serverCatalog(id, 'albums'))).map(toAlbum),
+  playlists: async (id: PlatformSource) => (await unwrap<LibPlaylist[]>(window.fn.platforms.serverCatalog(id, 'playlists'))).map(toPlaylist)
+}
+
 export const platformLibrary = {
-  home: async (id: PlatformSource, region?: 'cn' | 'tw'): Promise<{ tracks: Paged<Track>; albums: Paged<Album>; playlists: Paged<Playlist> }> => {
-    const data = await unwrap(window.fn.platforms.libHome(id, region))
+  sodaRadio: async (station: import('../../shared/sodaRadio').SodaStation): Promise<Track[]> => {
+    const rows = await unwrap(window.fn.platforms.sodaRadio(station)) as LibTrack[]
+    return rows.map(toTrack)
+  },
+
+  home: async (id: PlatformSource, region?: 'cn' | 'tw', part?: 'songs' | 'albums'): Promise<CatalogPage> => {
+    const data = await unwrap(id === 'apple' ? window.fn.platforms.libHome(id, region, part) : window.fn.platforms.libHome(id, region))
     const h = data as unknown as LibHome
     return {
+      trackError: h.trackError, albumError: h.albumError,
       tracks: page((h.songs ?? []).map(toTrack), (h.songs ?? []).length),
       albums: page((h.albums ?? []).map(toAlbum), (h.albums ?? []).length),
       playlists: page((h.playlists ?? []).map(toPlaylist), (h.playlists ?? []).length)
@@ -207,11 +254,13 @@ export const platformLibrary = {
 
   search: async (
     id: PlatformSource,
-    kw: string
-  ): Promise<{ tracks: Paged<Track>; albums: Paged<Album>; playlists: Paged<Playlist> }> => {
-    const data = await unwrap(window.fn.platforms.libSearch(id, kw))
+    kw: string,
+    region?: 'cn' | 'tw'
+  ): Promise<CatalogPage> => {
+    const data = await unwrap(region ? window.fn.platforms.libSearch(id, kw, region) : window.fn.platforms.libSearch(id, kw))
     const s = data as unknown as LibSearch
     return {
+      trackError: s.trackError, albumError: s.albumError, catalogNote: s.catalogNote,
       tracks: page((s.tracks ?? []).map(toTrack), (s.tracks ?? []).length),
       albums: page((s.albums ?? []).map(toAlbum), (s.albums ?? []).length),
       playlists: page((s.playlists ?? []).map(toPlaylist), (s.playlists ?? []).length)
@@ -224,8 +273,8 @@ export const platformLibrary = {
     return page((r.tracks ?? []).map(toTrack), (r.tracks ?? []).length)
   },
 
-  albumTracks: async (id: PlatformSource, aid: string): Promise<Paged<Track>> => {
-    const data = await unwrap(window.fn.platforms.libAlbumTracks(id, aid))
+  albumTracks: async (id: PlatformSource, aid: string, region?: 'cn' | 'tw'): Promise<Paged<Track>> => {
+    const data = await unwrap(window.fn.platforms.libAlbumTracks(id, aid, region))
     const r = data as unknown as { name: string; tracks: LibTrack[] }
     return page((r.tracks ?? []).map(toTrack), (r.tracks ?? []).length)
   },

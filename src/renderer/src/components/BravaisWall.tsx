@@ -525,7 +525,6 @@ const BravaisWall = memo(function BravaisWall({
       // The highlighted tile must refer to the current song for painting AND hit testing.
       if (best >= 0) cIDX[best] = curIdx
       else if (canvas.dataset.cur) delete canvas.dataset.cur
-      const tTilesIn = performance.now()
 
       /* ---- 逐卡投影绘制：四角算一次，用仿射把贴图映射到那个梯形上 ---- */
       /* v2.10.130：光源跟着指针走（没有指针时落在画面上方偏中），
@@ -706,7 +705,6 @@ const BravaisWall = memo(function BravaisWall({
         }
       }
 
-      const tTiles = performance.now()
 
       /* ---- v2.10.128：墙面光效换成「顶部天光 + 指针聚光 + 几颗散景光斑 + 呼吸暗角」----
          上一版是一条 45° 斜切的白光，横穿整面墙，看着像贴了块玻璃布，所以撤掉。

@@ -89,7 +89,7 @@ const qqProbe = async (sess: Session): Promise<ProbeResult | null> => {
 }
 
 // ---------------------------------------------------------------- 自建服务器
-/** Navidrome / Subsonic / Audio Station / Emby / Jellyfin 都不用 cookie 会话，探测恒为 null */
+/** Navidrome / Emby / Jellyfin 都不用 cookie 会话，探测恒为 null */
 const serverProbe = async (): Promise<ProbeResult | null> => null
 
 export const PLATFORM_DEFS: PlatformDef[] = [
@@ -175,9 +175,7 @@ export const PLATFORM_DEFS: PlatformDef[] = [
     probe: async () => null
   },
   // ------------------------------------------------------------ 自建 / 第三方音乐服务器
-  // 这五种不是「打开站方登录页」那套，而是「填服务器地址 + 账号密码」，
-  // 所以 cookieNames / cookieHosts 都留空，probe 永远返回 null —— 它们的「已连接」
-  // 状态由主进程按 servers.ts 里的配置判断，不走 cookie 探测。
+  // 自建服务器的连接状态来自 servers.ts 中的配置，不走 cookie 探测。
   {
     id: 'navidrome',
     name: 'Navidrome',
@@ -188,33 +186,7 @@ export const PLATFORM_DEFS: PlatformDef[] = [
     cookieNames: [],
     cookieHosts: [],
     windowTitle: '连接 Navidrome',
-    methods: '服务器地址 + 账号密码（Subsonic 协议）',
-    probe: serverProbe
-  },
-  {
-    id: 'subsonic',
-    name: 'Subsonic',
-    color: '#0B7285',
-    mark: 'S',
-    loginUrl: '',
-    homeUrl: '',
-    cookieNames: [],
-    cookieHosts: [],
-    windowTitle: '连接 Subsonic',
-    methods: '服务器地址 + 账号密码（Subsonic 协议）',
-    probe: serverProbe
-  },
-  {
-    id: 'audiostation',
-    name: 'Audio Station',
-    color: '#2B8A3E',
-    mark: '群',
-    loginUrl: '',
-    homeUrl: '',
-    cookieNames: [],
-    cookieHosts: [],
-    windowTitle: '连接 Audio Station',
-    methods: '群晖 NAS 地址 + 账号密码（Audio Station WebAPI）',
+    methods: '服务器地址 + 账号密码',
     probe: serverProbe
   },
   {

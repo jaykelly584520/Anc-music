@@ -45,8 +45,10 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
   }, [])
 
   const track = index >= 0 ? queue[index] : undefined
+  const appleTimed = usePlayer(s => s.duration > 0)
   const [appleMode] = useAppleMode()
-  const official = delegatesApple(track, appleMode) && !playing && !pendingPlay
+  const official = delegatesApple(track, appleMode)
+  const externalApple = official && appleMode === 'browser'
   const quality = official ? null : effectQuality(track?.audioSpec)
   const qualityHint = quality ? [quality.name, quality.detail, '查看歌曲信息'].filter(Boolean).join(' · ') : undefined
   const coverAction = effect ? '歌曲信息' : expanded ? '收起播放页' : '放大播放页'
@@ -103,7 +105,7 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
             try {
               await openAppleMusic(track)
               const state = usePlayer.getState()
-              if ((state.playing || state.pendingPlay) && state.queue[state.index]?.guid === track.guid) toggle()
+              if (!official && (state.playing || state.pendingPlay) && state.queue[state.index]?.guid === track.guid) toggle()
             } catch {
               usePlayer.setState({audioError: '无法打开 Apple Music，请在音源设置中切换播放方式'})
             }
@@ -161,7 +163,7 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
         <button className="icon-btn" disabled={!track} title="上一首" onClick={prev}>
           <IconPrev size={20} />
         </button>
-        <button className="play-btn" disabled={!track} title={official ? '在 Apple Music 中打开' : pendingPlay ? '取消自动播放' : playing ? '暂停' : '播放'} onClick={toggle}>
+        <button className="play-btn" disabled={!track} title={externalApple ? '在 Apple Music 中打开' : pendingPlay ? '取消自动播放' : playing ? '暂停' : '播放'} onClick={toggle}>
           {playing || pendingPlay ? <IconPause size={19} /> : <IconPlay size={19} />}
         </button>
         <button className="icon-btn" disabled={!track} title="下一首" onClick={() => next(false)}>
@@ -178,7 +180,7 @@ export default function PlayerBar({ effect = false }: { effect?: boolean }): Rea
         >
           <IconQueue />
         </button>
-        {official ? <button type="button" className="progress-row apple-delegated" onClick={toggle}>{appleMode === 'browser' ? 'Apple Music ↗' : 'Apple Music'}</button> : <PbProgress seek={seek} />}
+        {official && (!appleTimed || externalApple) ? <button type="button" className="progress-row apple-delegated" onClick={toggle}>{externalApple ? 'Apple Music ↗' : pendingPlay ? '正在连接…' : playing ? '正在播放' : 'Apple Music'}</button> : <PbProgress seek={seek} />}
         {track && (
           <button
             className="icon-btn"

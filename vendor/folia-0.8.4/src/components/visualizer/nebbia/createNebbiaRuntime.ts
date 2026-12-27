@@ -81,6 +81,7 @@ export class NebbiaRuntime {
     private paused = false;
     private still = false;
     private W = 0; private H = 0;
+    private pixelRatio = 0;
     private raf = 0;
     private buildToken = 0;
     private firstDrawn = false;
@@ -250,6 +251,10 @@ export class NebbiaRuntime {
         this.W = width;
         this.H = height;
         const dpr = resolveLyricPixelRatio(Math.min(2, window.devicePixelRatio || 1), this.renderScale);
+        // Anc-music, 2026-12-27: the initial ResizeObserver delivery often repeats the
+        // constructor's size. Keep all framebuffer textures if the pixel grid didn't change.
+        if (!sized && this.pixelRatio === dpr) return;
+        this.pixelRatio = dpr;
         this.gl.resize(this.W, this.H, dpr);
         this.mask.resize(this.W, this.H);
         this.snow?.resize(this.W, this.H);

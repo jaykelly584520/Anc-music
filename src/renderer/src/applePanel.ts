@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { ApplePanelEvent } from '../../shared/applePanel'
 
 const initial = {
+  request: 0, issue: '' as '' | 'signin' | 'restricted' | 'manual' | 'failed',
   active: false, visible: false, started: false, playing: false, signedIn: false,
   sheet: false, loading: false, error: '' as '' | 'startup-error' | 'no-runtime' | 'navigation-error'
 }
@@ -10,9 +11,9 @@ export const useApplePanel = create<typeof initial>(() => initial)
 export function appleSignal(event: ApplePanelEvent): void {
   const { active } = useApplePanel.getState()
   const set = useApplePanel.setState
-  if (event === 'open') return set({ active: true, visible: true, loading: true, error: '' })
+  if (event === 'open') return set({ ...initial, active: true, visible: true, loading: true })
   if (event === 'closed') return set(initial)
-  if (!active) return
+  if (!active || useApplePanel.getState().request) return
   switch (event) {
     case 'playing': set({ playing: true, started: true }); break
     case 'paused': set({ playing: false }); break

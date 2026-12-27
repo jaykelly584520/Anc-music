@@ -1,3 +1,4 @@
+import { isSodaStation } from '../../../shared/sodaRadio'
 import { randomUUID } from 'node:crypto'
 import { connectFoliumQishui } from './foliumQishui'
 import type { FoliumSong, FoliumCollection, Seal } from './foliumQishui'
@@ -52,7 +53,7 @@ export function sodaTrack(song: FoliumSong): LibTrack {
 }
 function playlist(p: FoliumCollection): LibPlaylist {
   return { platform: 'qishui', id: p.id, name: p.name, cover: image(p.coverUrl),
-    creator: p.creator?.nickname, count: p.trackCount }
+    creator: p.creator?.nickname, count: p.trackCount, ...(p.isLiked ? { isLiked: true } : {}) }
 }
 function distinct<T extends { id: string }>(rows: T[]): T[] {
   return Array.from(new Map(rows.map(row => [row.id, row])).values())
@@ -183,9 +184,22 @@ export function makeSodaLibrary(bridge: ReturnType<typeof connectFoliumQishui>) 
     try { await auth.logout() } finally { bridge.forget() }
   }
   async function scenes(): Promise<LibPlaylist[]> {
-    const { scenes } = await read(fm.getPersonalFmCatalog())
+    const { scenes, categories } = await read(fm.getPersonalFmCatalog())
+    const groups = new Map(categories?.map(c => [c.id, c.label]))
     return scenes.map(scene => ({ id: 'scene-' + requireId(scene.id), name: scene.label,
-      cover: '', platform: 'qishui', creator: '汽水电台' }))
+      cover: '', platform: 'qishui', creator: '汽水电台', radioGroup: groups.get(scene.category ?? '') }))
+  }
+  // Each FM call asks the platform for a fresh batch, independent of the home snapshot.
+  async function radio(station: unknown): Promise<LibTrack[]> {
+    if (!isSodaStation(station)) throw new Error('汽水电台类型无效')
+    const mine = generation
+    const scene = station.startsWith('scene-')
+    const rows = await read(fm.getPersonalFm({
+      mode: scene ? 'SCENE_RCMD' : station,
+      submode: scene ? requireId(station.slice(6)) : ''
+    }))
+    if (mine !== generation) throw new Error('汽水账号已切换')
+    return distinct(rows.filter(song => validId(song.id)).map(sodaTrack))
   }
   async function loadHome(): Promise<LibHome> {
     const mine = generation
@@ -329,12 +343,12 @@ export function makeSodaLibrary(bridge: ReturnType<typeof connectFoliumQishui>) 
   async function playlistTracks(id: string) {
     const mine = generation
     const meta = await playlistMeta(id)
-    const rows = id.startsWith('scene-')
-      ? await read(fm.getPersonalFm({ mode: 'SCENE_RCMD', submode: requireId(id.slice(6)) }))
-      : await collectSodaPages(offset => {
-          if (mine !== generation) throw new Error('汽水账号已切换')
-          return catalog.getPlaylistTracks(id, 100, offset, known.get(id))
-        })
+    if (mine !== generation) throw new Error('汽水账号已切换')
+    if (id.startsWith('scene-')) return { name: meta.name, cover: meta.cover, tracks: await radio(id) }
+    const rows = await collectSodaPages(offset => {
+      if (mine !== generation) throw new Error('汽水账号已切换')
+      return catalog.getPlaylistTracks(id, 100, offset, known.get(id))
+    })
     if (mine !== generation) throw new Error('汽水账号已切换')
     return { name: meta.name, cover: meta.cover, tracks: distinct(rows.map(sodaTrack)) }
   }
@@ -366,7 +380,9 @@ export function makeSodaLibrary(bridge: ReturnType<typeof connectFoliumQishui>) 
   }
   async function stream(id: string): Promise<LibStream> {
     const mine = generation
-    const media = await read(caps['playback.audio@1'].getAudioSource({ id: requireId(id) }, 'standard'))
+    // The adapter treats this as a ceiling. It prefers full tracks and falls back
+    // to the best available bitrate within the highest playable tier.
+    const media = await read(caps['playback.audio@1'].getAudioSource({ id: requireId(id) }, 'hires'))
     if (mine !== generation) throw new Error('汽水账号已切换，请重新播放')
     if (!media?.url || !bridge.takeMedia(media.url)) throw new Error('汽水没有提供可用的播放地址')
     if (media.expiresAt && media.expiresAt < Date.now()) throw new Error('汽水播放地址已失效，请重新播放')
@@ -376,7 +392,7 @@ export function makeSodaLibrary(bridge: ReturnType<typeof connectFoliumQishui>) 
         ? { clipStartMs: clip } : {}) }
   }
   return {
-    home, favorites, setFavorite, search: find, playlistMeta, playlistTracks, artist, stream, lyrics, qrStart, qrPoll,
+    home, radio, favorites, setFavorite, search: find, playlistMeta, playlistTracks, artist, stream, lyrics, qrStart, qrPoll,
     cancel, logout, profile, hasAccount: () => loggedIn,
     song: async (id: string) => {
       const row = await read(caps['songs@1'].getSong(requireId(id)))

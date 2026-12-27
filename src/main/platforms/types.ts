@@ -10,8 +10,6 @@ export type PlatformId =
   | 'qishui'
   /** 自建 / 第三方音乐服务器（v2.10.194 起） */
   | 'navidrome'
-  | 'subsonic'
-  | 'audiostation'
   | 'emby'
   | 'jellyfin'
 

@@ -32,6 +32,7 @@ export interface AppConfig {
   rememberPlayback?: boolean
   collagePaused?: boolean
   immersiveParams?: Record<string, string | number | boolean>
+  lyricsView?: 'regular' | 'effect'
   nowPlayingStyle?: NowPlayingStyle
   /** 全屏沉浸特效风格（18 档，key 由渲染层注册表决定，主进程只做透传） */
   immersiveStyle?: string
@@ -99,6 +100,7 @@ interface DiskConfig {
   lyricSource?: 'auto' | 'local' | 'online'
   rememberPlayback?: boolean
   collagePaused?: boolean
+  lyricsView?: string
   nowPlayingStyle?: string
   immersiveStyle?: string
   immersiveSpace?: string
@@ -205,6 +207,7 @@ export class ConfigStore {
       eqBands: Array.isArray(disk.eqBands)
         ? disk.eqBands.slice(0, 10).map((v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-12, Math.min(12, v)) : 0))
         : undefined,
+      lyricsView: disk.lyricsView === 'effect' ? 'effect' : 'regular',
       nowPlayingStyle: recordStyle(disk.nowPlayingStyle),
       immersiveStyle: disk.immersiveStyle as AppConfig['immersiveStyle'],
       immersiveSpace: disk.immersiveSpace as AppConfig['immersiveSpace'],
@@ -255,6 +258,7 @@ export class ConfigStore {
       rememberPlayback: this.data.rememberPlayback,
       collagePaused: this.data.collagePaused,
       immersiveParams: this.data.immersiveParams,
+      lyricsView: this.data.lyricsView,
       nowPlayingStyle: this.data.nowPlayingStyle,
       immersiveStyle: this.data.immersiveStyle,
       immersiveSpace: this.data.immersiveSpace,

@@ -3,14 +3,12 @@ import HeartButton from './HeartButton'
 import { delegatesApple, useAppleMode } from '../applePlayback'
 import { TrackCredits } from './TrackCredits'
 import LyricsView from './LyricsView'
-import { usePlayer, type ImmStyleKey } from '../store'
+import { usePlayer } from '../store'
 import { recordStyle, RECORD_STYLES as STYLES } from '../../../shared/recordStyles'
-import type { NowPlayingStyle, Track } from '../types'
-import { coverKey, fmtTime, qualityIsHiRes, qualityLabel } from '../utils'
-import { PagePreview, RecordBackground, RecordStage, type RecordSlot } from './RecordStage'
+import { useRecordArt } from './useRecordArt'
+import { fmtTime, qualityIsHiRes, qualityLabel } from '../utils'
+import { RecordBackground, RecordStage } from './RecordStage'
 import FxMenu from './FxMenu'
-import { STYLE_LABEL, STYLE_ORDER } from './immersive/registry'
-import { STYLE_PREVIEW, STYLE_SWATCH } from './immSwatch'
 import PlayingIndicator from './PlayingIndicator'
 import Slider from './Slider'
 import PlayModeButton from './PlayModeButton'
@@ -56,18 +54,6 @@ const SongTitle = memo(function SongTitle({ title }: { title: string }) {
   return <div ref={ref} className="np-bigtitle" dir="auto" title={title}>{title}</div>
 })
 
-/** 全屏沉浸各档：从注册表派生，不在这里手抄一份（v2.10.85）
-    加第 10 档只丢一个文件进 styles/，这里自动跟上，顺序与歌词样式面板一致 */
-const IMM_STYLES: { key: ImmStyleKey; label: string }[] = STYLE_ORDER.map((k) => ({
-  key: k,
-  label: STYLE_LABEL[k]
-}))
-
-// 平台曲目可能只有专辑图。不能让不可用的 pl: 曲目编号抢在专辑图之前。
-function recordCover(item: Track) {
-  return item.coverId || item.coverGuid || item.album?.coverId || item.album?.coverGuid || coverKey(item)
-}
-
 /** 普通播放页的封面效果共享同一套队列、歌词和控制。 */
 export default function NowPlaying(): React.JSX.Element {
   const queue = usePlayer((s) => s.queue)
@@ -79,15 +65,8 @@ export default function NowPlaying(): React.JSX.Element {
   const toggle = usePlayer((s) => s.toggle)
   const next = usePlayer((s) => s.next)
   const prev = usePlayer((s) => s.prev)
-  const patchConfig = usePlayer((s) => s.patchConfig)
-  // 全屏特效：从特效弹窗里选一档就直接进全屏
-  const immStyle = usePlayer((s) => s.immersiveStyle)
-  const setImmersiveStyle = usePlayer((s) => s.setImmersiveStyle)
-  const setImmersive = usePlayer((s) => s.setImmersive)
-  const mode = usePlayer((s) => s.mode)
   const style = usePlayer(s => recordStyle(s.config.nowPlayingStyle))
   const openCtx = usePlayer((s) => s.openCtx)
-  const playOrder = usePlayer((s) => s.playOrder)
   const volume = usePlayer((s) => s.volume)
   const muted = usePlayer((s) => s.muted)
   const setVolume = usePlayer((s) => s.setVolume)
@@ -100,79 +79,17 @@ export default function NowPlaying(): React.JSX.Element {
 
   const track = index >= 0 ? queue[index] : undefined
 
-  const cover = track ? recordCover(track) : null
+  const { cover, slots: cfSlots } = useRecordArt()
   const [appleMode] = useAppleMode()
   const official = delegatesApple(track, appleMode) && !playing && !pendingPlay
   const badge = official ? 'Apple Music' : track ? qualityLabel(track) : ''
-
-  // 只展示真实队列，随机模式下严格按播放顺序排列。
-  const SIDE_N = 3
-  const orderValid = playOrder.length === queue.length && queue.length > 0
-  // 首次进入时 playOrder 可能为空、或长度对得上但里面还没有当前曲目，
-  // 这时退回按队列下标直排，保证刚打开播放页就能看到唱片墙，而不是空白等切歌
-  const rawPos = orderValid ? playOrder.indexOf(index) : -1
-  const useOrder = orderValid && rawPos >= 0
-  const curPos = useOrder ? rawPos : index
-  const slotLen = useOrder ? playOrder.length : queue.length
-  const cfSlots: RecordSlot[] = []
-  if (curPos >= 0 && slotLen > 0) {
-    const seen = new Set<number>()
-    // 短队列先保留中央封面，循环时优先显示距离最近的槽位。
-    for (const o of [0, 1, -1, 2, -2, SIDE_N, -SIDE_N]) {
-      let p = curPos + o
-      if (p < 0 || p >= slotLen) {
-        // 循环/随机绕圈；顺序模式到头即止，不给虚假的下一首
-        if (mode === 'order') continue
-        p = ((p % slotLen) + slotLen) % slotLen
-      }
-      const queueIndex = useOrder ? playOrder[p] : p
-      if (seen.has(queueIndex)) continue
-      const t2 = queue[queueIndex]
-      if (!t2) continue
-      const c = recordCover(t2)
-      seen.add(queueIndex)
-      cfSlots.push({ index: queueIndex, o, cover: c, title: t2.title })
-    }
-  }
 
   return (
     <div className={`nowplaying np-${style}`} data-playing={playing ? '1' : '0'}>
       <RecordBackground kind={style} cover={cover} />
 
       <div className="np-top">
-        <FxMenu
-          current={STYLES.find((s) => s.key === style)?.label ?? '黑胶'}
-          groups={[
-            {
-              key: 'imm',
-              label: '沉浸式歌词',
-              items: IMM_STYLES.map((s) => ({
-                key: s.key,
-                label: s.label,
-                swatch: STYLE_PREVIEW[s.key]
-                  ? `url(${STYLE_PREVIEW[s.key]}) center / cover no-repeat`
-                  : STYLE_SWATCH[s.key]
-              })),
-              current: immStyle,
-              step: true,
-              onPick: (k) => {
-                setImmersiveStyle(k as ImmStyleKey)
-                setImmersive('window')
-              }
-            },
-            {
-              key: 'page',
-              label: '播放页样式',
-              items: STYLES.map(s => ({
-                key: s.key,
-                label: s.label,
-                preview: active => <PagePreview kind={s.key} cover={cover} slots={cfSlots} demonstrate={active} />
-              })),
-              current: style,
-              onPick: (k) => void patchConfig({ nowPlayingStyle: k as NowPlayingStyle })
-            }
-          ]}
-        />
+        <FxMenu current={STYLES.find(s => s.key === style)?.label ?? '黑胶'} />
         <div className="np-top-right">
           <div className="np-winbtns">
             <button

@@ -62,7 +62,8 @@ const VisualizerHanabi: React.FC<VisualizerSharedProps & { hanabiTuning: HanabiT
     // 分辨率与抗锯齿（#929）：全局挡位叠上本样式的覆盖。预览（样式架小图、主题乐园）保持原来的密度、不开 MSAA。
     // 抗锯齿原来写死关着，「自动」就是关。
     const renderQuality = useLyricRenderQuality(hanabiTuning.render);
-    const renderScale = isPreviewMode ? 1 : renderQuality.scale;
+    // Anc-music 2026-12-27: size the preview framebuffer to the visible editor.
+    const renderScale = isPreviewMode ? (props.previewScale ?? 1) : renderQuality.scale;
     const antialias = isPreviewMode ? false : resolveLyricAntialias(renderQuality.antialias, false);
 
     // 运行时创建期间这些输入可能已经变了；create 完成后按最新值补一次。

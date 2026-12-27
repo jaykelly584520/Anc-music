@@ -32,5 +32,6 @@ execFileSync(compiler, [
   '/nologo', '/optimize+', '/utf8output', '/platform:x64', '/codepage:65001', '/target:exe',
   '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll',
   '/reference:' + join(dest, dll), '/out:' + join(dest, 'AncApple.exe'),
-  join('src', 'main', 'platforms', 'appleNative', 'ApplePlayer.cs')
+  '/resource:' + join('src','main','platforms','appleNative','Transport.js') + ',Transport.js',
+  ...['ApplePlayer.cs','TrackPlayer.cs','MyPlaylists.cs'].map(name => join('src','main','platforms','appleNative',name))
 ], { stdio: 'inherit', windowsHide: true })

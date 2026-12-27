@@ -1,6 +1,14 @@
 import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
-import { hdScale, limitedScale, createFrameBudget } from '../src/renderer/src/components/immersive/renderBudget.ts'
+import { hdScale, limitedScale, createFrameBudget, previewRenderScale } from '../src/renderer/src/components/immersive/renderBudget.ts'
+
+test('小预览按可见面积选着色器倍率，大预览保留原生像素', () => {
+  assert.equal(previewRenderScale(0),1)
+  for(const [zoom,scale] of [[.23,.5],[.5,.5],[.501,.75],[.75,.75],[.751,1],[1,1]]) {
+    assert.equal(previewRenderScale(zoom),scale)
+    assert.ok(scale>=zoom)
+  }
+})
 
 function fixture() {
   const meter = createFrameBudget()

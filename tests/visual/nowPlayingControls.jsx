@@ -1,4 +1,5 @@
 import React from 'react'
+import Immersive from '../../src/renderer/src/components/Immersive'
 import NowPlaying from '../../src/renderer/src/components/NowPlaying'
 import PlayerBar from '../../src/renderer/src/components/PlayerBar'
 import QueuePanel from '../../src/renderer/src/components/QueuePanel'
@@ -64,13 +65,14 @@ export async function testNowPlayingControls({root,usePlayer,settle,tick}) {
     prev:()=>calls.push('prev'),next:()=>calls.push('next'),jumpTo:i=>calls.push('jump'+i)}))
   function PlayerScreen() {
     const showQueue=usePlayer(s=>s.showQueue)
+    const immersive=usePlayer(s=>s.immersive)
     const showLyrics=usePlayer(s=>s.showLyrics)
     const ref=React.useRef(null)
     useClickOutside(ref,showQueue,()=>state().setQueueVisible(false),queueControls)
     return <div className="app">
       <div className="titlebar" />
       <div className="workspace"><div className="content">设置</div></div>
-      <PlayerBar />
+      {immersive ? <Immersive /> : <PlayerBar />}
       {showQueue && <QueuePanel ref={ref} />}
       {showLyrics && <NowPlaying />}
       <TrackContextMenu />
@@ -79,7 +81,7 @@ export async function testNowPlayingControls({root,usePlayer,settle,tick}) {
   }
   root.render(<PlayerScreen />)
   await settle(660)
-  const bar=$('.app > .player')
+  let bar=$('.app > .player')
   for(const key of ['spectrum',...RECORD_STYLES.map(s=>s.key).filter(k=>k!=='spectrum')]) {
     usePlayer.setState(s=>({config:{...s.config,nowPlayingStyle:key}}))
     await settle(95)
@@ -133,9 +135,11 @@ export async function testNowPlayingControls({root,usePlayer,settle,tick}) {
     check(!!$('.nowplaying') && bar.isConnected,'reopen')
     await hit('.np-fx-btn')
     await settle(200)
-    const rect=bar.getBoundingClientRect()
-    check(!!document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)?.closest('.np-fx.open'),'picker obscured')
-    await hit('.np-fx-exit')
+    check(!!$('.imm-panel-scrim:modal') && !bar.isConnected,'editor should be on top')
+    await hit('.imm-pn-back')
+    await settle(380)
+    bar=$('.app > .player')
+    check(!!bar && !!$('.nowplaying'),'player not restored')
     await drag('.np-progress .slider',()=>state().currentTime,70)
     const before=state().currentTime
     $('.np-progress .slider').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))

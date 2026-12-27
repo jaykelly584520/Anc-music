@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { sourceTitle } from './components/accounts/AccountHub'
 import Immersive from './components/Immersive'
-import { leaveEffects, toggleEffectsFullscreen } from './components/immersive/enterMode'
+import { toggleEffectsFullscreen } from './components/immersive/enterMode'
 import NowPlaying from './components/NowPlaying'
 import PlayerBar from './components/PlayerBar'
 import QueuePanel from './components/QueuePanel'
@@ -28,6 +28,8 @@ import { useApplePanel } from './applePanel'
 import Favorites from './pages/Favorites'
 import SpotifyPlayer, { spotifyRoute } from './pages/SpotifyPlayer'
 import { useClickOutside } from './hooks/useClickOutside'
+import { scheduleShaderWarmup } from '../stage/warmShaders'
+import { useLyricsEscape } from './hooks/useLyricsEscape'
 import { overlayDepth, useOverlayLayer } from './hooks/overlayStack'
 import { usePlayer } from './store'
 import { queueControls } from './playModes'
@@ -166,12 +168,8 @@ export default function App(): React.JSX.Element {
   const queueRef = useRef<HTMLDivElement>(null)
   useClickOutside(queueRef, showQueue, () => usePlayer.setState({ showQueue: false }), queueControls)
 
-  /**
-   * v2.11.9：Esc 走统一浮层栈（hooks/overlayStack）——队列、沉浸层队列、
-   * 样式面板、右键菜单、信息弹窗、特效菜单、排序下拉、睡眠弹窗各自入栈，
-   * Esc 只关栈顶那一层；栈空才落到「退出沉浸」。
-   * 沉浸层那两个浮层由 Immersive 自己注册（它才是持有者），这里只挂主界面队列。
-   */
+  // 弹窗先处理 Esc，歌词页及样式面板按一次 Esc 回首页。
+  useLyricsEscape()
   useOverlayLayer('queue', showQueue, () => usePlayer.setState({ showQueue: false }))
   const immersive = usePlayer((s) => s.immersive)
   const audioError = usePlayer((s) => s.audioError)
@@ -180,6 +178,8 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     void init()
   }, [init])
+
+  useEffect(() => ready ? scheduleShaderWarmup() : undefined, [ready])
 
   // 主题：system 时跟随系统偏好
   useEffect(() => {
@@ -248,18 +248,10 @@ export default function App(): React.JSX.Element {
       const typing =
         !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
       if (e.defaultPrevented || e.isComposing) return
-      if (e.key === 'Escape') {
-        // v2.11.9：浮层栈非空时，栈顶那层已经在捕获阶段把 Esc 吃掉了（overlayStack.ts），
-        // 这里只处理「没有任何浮层」的默认语义：退出沉浸。
-        if (overlayDepth() > 0) return
-        const state = usePlayer.getState()
-        state.setImmersive(leaveEffects(state.immersive))
-        return
-      }
       // F：全屏沉浸特效开关（输入框内不触发）
       if ((e.key === 'f' || e.key === 'F') && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault()
-        if (e.repeat || e.isComposing) return
+        if (e.repeat || e.isComposing || overlayDepth() > 0) return
         const state = usePlayer.getState()
         state.setImmersive(toggleEffectsFullscreen(state.immersive))
         return

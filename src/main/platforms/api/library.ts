@@ -87,9 +87,14 @@ export interface LibPlaylist {
   cover: string
   count?: number
   creator?: string
+  radioGroup?: string
+  isLiked?: boolean
 }
 
 export interface LibSearch {
+  trackError?: string
+  albumError?: string
+  catalogNote?: string
   tracks: LibTrack[]
   albums: LibAlbum[]
   playlists: LibPlaylist[]
@@ -103,6 +108,8 @@ export interface FavoriteResult {
 }
 
 export interface LibHome {
+  trackError?: string
+  albumError?: string
   /** 首页推荐歌曲（「歌曲」页在没有搜索词时展示这个） */
   songs: LibTrack[]
   playlists: LibPlaylist[]
@@ -127,18 +134,6 @@ const num = (v: unknown): number => (typeof v === 'number' ? v : Number(v) || 0)
 /* -------------------------------- 网易云 -------------------------------- */
 
 const netCookie = (cookie: string): string => cookie
-
-interface NetSong {
-  id: number
-  name: string
-  ar?: { id?: number; name?: string }[]
-  artists?: { id?: number; name?: string }[]
-  al?: { id?: number; name?: string; picUrl?: string }
-  album?: { id?: number; name?: string; picUrl?: string }
-  dt?: number
-  duration?: number
-  fee?: number
-}
 
 /** 网易云、酷狗、QQ 的音频字段。只读取本次返回的文件，不用申请的音质或会员权限推测。 */
 function cnAudio(file: Obj, url = ''): LibAudio {
@@ -970,28 +965,26 @@ export const LIBRARY_PLATFORMS: PlatformId[] = [
   'apple',
   'qishui',
   'navidrome',
-  'subsonic',
-  'audiostation',
   'emby',
   'jellyfin'
 ]
 
-export async function search(id: PlatformId, kw: string, cookie = ''): Promise<LibSearch> {
+export async function search(id: PlatformId, kw: string, _cookie = '', region?: 'cn' | 'tw'): Promise<LibSearch> {
   const q = kw.trim()
   if (!q) return { tracks: [], albums: [], playlists: [] }
   if (isServerPlatform(id)) return shSearch(id, q)
   if (id === 'netease') return netSearch(q)
   if (id === 'kugou') return kugouSearch(q)
   if (id === 'qq') return qqSearch(q)
-  if (id === 'apple') return appleSearch(q)
+  if (id === 'apple') return appleSearch(q, region)
   if (id === 'qishui') return qishui().search(q)
   throw new Error(`${id} 的曲库接口还没接（Folia 侧走它自己的 SDK）`)
 }
 
-export async function home(id: PlatformId, cookie = '', region?: 'cn' | 'tw'): Promise<LibHome> {
+export async function home(id: PlatformId, _cookie = '', region?: 'cn' | 'tw', part?: 'songs' | 'albums'): Promise<LibHome> {
   if (isServerPlatform(id)) return shHome(id)
   if (id === 'netease') return netHome()
-  if (id === 'apple') return appleHome(region)
+  if (id === 'apple') return appleHome(region, part)
   if (id === 'kugou') return kugouHome()
   if (id === 'qq') return qqHome()
   if (id === 'qishui') return qishui().home()
@@ -1001,7 +994,7 @@ export async function home(id: PlatformId, cookie = '', region?: 'cn' | 'tw'): P
 export async function playlistTracks(
   id: PlatformId,
   pid: string,
-  cookie = ''
+  _cookie = ''
 ): Promise<{ name: string; tracks: LibTrack[]; cover?: string }> {
   if (isServerPlatform(id)) return shPlaylistTracks(id, pid)
   if (id === 'netease') return netPlaylistTracks(pid)
@@ -1014,7 +1007,7 @@ export async function playlistTracks(
 export async function playlistMeta(
   id: PlatformId,
   pid: string,
-  cookie = ''
+  _cookie = ''
 ): Promise<{ name: string; cover: string; count: number; creator?: string }> {
   if (isServerPlatform(id)) return shPlaylistMeta(id, pid)
   if (id === 'netease') return netPlaylistMeta(pid)
@@ -1027,11 +1020,12 @@ export async function playlistMeta(
 export async function albumMeta(
   id: PlatformId,
   aid: string,
-  cookie = ''
+  _cookie = '',
+  region?: 'cn' | 'tw'
 ): Promise<{ name: string; cover: string; count: number; artist?: string; year?: number }> {
   if (isServerPlatform(id)) return shAlbumMeta(id, aid)
   if (id === 'netease') return netAlbumMeta(aid)
-  if (id === 'apple') return appleAlbumMeta(aid)
+  if (id === 'apple') return appleAlbumMeta(aid, region)
   if (id === 'kugou') return kugouAlbumMeta(aid)
   if (id === 'qq') return qqAlbumMeta(aid)
   throw new Error(`${id} 的专辑详情接口还没接`)
@@ -1040,11 +1034,12 @@ export async function albumMeta(
 export async function albumTracks(
   id: PlatformId,
   aid: string,
-  cookie = ''
+  _cookie = '',
+  region?: 'cn' | 'tw'
 ): Promise<{ name: string; tracks: LibTrack[] }> {
   if (isServerPlatform(id)) return shAlbumTracks(id, aid)
   if (id === 'netease') return netAlbumTracks(aid)
-  if (id === 'apple') return appleAlbumTracks(aid)
+  if (id === 'apple') return appleAlbumTracks(aid, region)
   if (id === 'kugou') return kugouAlbumTracks(aid)
   if (id === 'qq') return qqAlbumTracks(aid)
   throw new Error(`${id} 的专辑曲目接口还没接`)

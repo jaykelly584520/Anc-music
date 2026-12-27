@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, safeStorage } from 'electron'
+import { appleEditorial, applePlaylistTracks, setAppleCatalogFallback } from './api/apple'
 import { createHash } from 'node:crypto'
 import { setupQishui, hasQishuiAccount, qishui } from './api/qishui'
 import { qqFavoritesClient } from './api/qqFavorites'
@@ -40,7 +41,7 @@ import {
   saveServer,
   viewOf
 } from './api/servers'
-import { isServerPlatform, shFavorites, shPersonalPlaylists, shSetFavorite, shLyrics, shTest } from './api/selfhosted'
+import { isServerPlatform, shCatalog, shFavorites, shSetFavorite, shLyrics, shTest } from './api/selfhosted'
 import { observeAudio } from './audioProbe'
 import type { PlatformId, PlatformView } from './types'
 
@@ -133,6 +134,7 @@ function upgradeToWordLevel(args: {
  *  3. 歌词通道：netease / kugou / qq 真实歌词接口，输出统一 lrc / krc 逐字模型。
  */
 export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
+  setAppleCatalogFallback((url, init) => sessionOf('apple').fetch(url, init))
   const vault = new PlatformVault()
   let appleVerified = false
   let appleLoggingOut = false
@@ -242,6 +244,22 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
   ipcMain.on('platforms:apple-command', (event, action: unknown) => {
     if (mainSender(event) && apple instanceof AppleEmbedded) apple.command(action)
   })
+  ipcMain.handle('platforms:apple-play', (event, region, id, request, volume) => {
+    if (!mainSender(event) || !(apple instanceof AppleEmbedded) || appleLoggingOut ||
+        (region !== 'cn' && region !== 'tw') || typeof id !== 'string') return FAIL('无法启动内置播放')
+    try { apple.play(region, id, request, volume); return OK(true) }
+    catch { return FAIL('无法启动 Apple Music，请重试') }
+  })
+  ipcMain.handle('platforms:apple-lists', async (event, region, section, id: string) => {
+    if (!mainSender(event) || (region !== 'cn' && region !== 'tw') || typeof id !== 'string' || id.length > 150)
+      return FAIL('歌单参数无效')
+    try {
+      if (section === 'editorial') return id
+        ? OK(await applePlaylistTracks(id,region)) : OK({playlists:await appleEditorial(region)})
+      if (section !== 'personal' || !(apple instanceof AppleEmbedded) || appleLoggingOut) return FAIL('请在 Anc 内登录 Apple Music')
+      return OK(await apple.library(region, id))
+    } catch(e) { return libErr(e, '无法读取 Apple Music 歌单') }
+  })
   ipcMain.handle('platforms:apple-open', (event, url?: string) => {
     if (!mainSender(event) || (url !== undefined && typeof url !== 'string')) return FAIL('请求无效')
     if (appleLoggingOut) return FAIL('正在退出 Apple Music，请稍后重试')
@@ -320,14 +338,14 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
     }
   })
 
-  ipcMain.handle('platforms:sync', async (event, id: PlatformId) => {
+  ipcMain.handle('platforms:sync', async (event, id: PlatformId, region?: 'cn' | 'tw') => {
     const def = DEF_BY_ID.get(id)
     if (!def) return FAIL('未知平台')
     try {
       if (id === 'apple') {
         if (appleLoggingOut) return FAIL('正在退出 Apple Music，请稍后重试')
         if (!mainSender(event)) return FAIL('请求无效')
-        const p = await apple.verify()
+        const p = await (apple instanceof AppleEmbedded ? apple.verify(region) : apple.verify())
         if (!p || !appleVerified) return FAIL('暂未确认登录状态，请打开内置 Apple Music 查看。')
         return OK(vault.get('apple'))
       }
@@ -513,7 +531,7 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
 
   /* ------------------------------------------------------------------ *
    * 自建服务器配置通道（v2.10.194）
-   * Navidrome / Subsonic / Audio Station / Emby / Jellyfin 需要地址 + 账号密码，
+   * Navidrome / Emby / Jellyfin 需要地址 + 账号密码，
    * 这三个 handler 负责读写配置与连通验证。密码只在主进程里，界面只拿到「有没有」。
    * ------------------------------------------------------------------ */
   ipcMain.handle('platforms:server-get', (_e, id: PlatformId) => {
@@ -579,17 +597,6 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
   const libErr = (e: unknown, fallback: string): Reply<never> =>
     FAIL(e instanceof Error ? e.message : fallback, -2)
 
-  ipcMain.handle('platforms:favorite-playlists', async (event) => {
-    if (!mainSender(event)) return FAIL('请求无效')
-    const before = getServer('audiostation')
-    if (!before) return FAIL('请先登录群晖')
-    try {
-      const rows = await shPersonalPlaylists()
-      const after = getServer('audiostation')
-      if (!after || !sameAccount(before,after)) return FAIL('群晖账号已变更')
-      return OK(rows)
-    } catch (e) { return libErr(e,'无法读取群晖歌单') }
-  })
   const qqLikes = () => {
     const account = vault.get('qq')
     if (!account) throw new Error('请先登录 QQ 音乐')
@@ -605,13 +612,13 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
   }
   const changing = new Set<string>()
   ipcMain.handle('platforms:set-favorite', async (event, id: PlatformId, trackId: string, liked: boolean, scope: string,
-    playlist?: string, metadata?: {title?:string;albumId?:string}) => {
+    metadata?: {title?:string;albumId?:string}) => {
     if (!mainSender(event) || typeof trackId !== 'string' || !trackId.trim() || trackId.length > 512 ||
         /[\u0000-\u001f]/.test(trackId) || ['.', '..'].includes(trackId) || typeof liked !== 'boolean' ||
         !DEF_BY_ID.has(id) || !scope) return FAIL('无效的收藏操作')
     const current = () => views().find(v => v.id === id)?.favoriteScope === scope
     if (!current()) return FAIL('账号已切换，请刷新后再收藏')
-    const key = id === 'audiostation' || id === 'kugou' ? id : id + ':' + trackId
+    const key = id === 'kugou' ? id : id + ':' + trackId
     if (changing.has(key)) return FAIL('上一条收藏操作正在同步')
     changing.add(key)
     try {
@@ -623,7 +630,7 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
         await netSetFavorite(trackId, liked, cookie, cookie ? undefined : (url, init) =>
           sessionOf(id).fetch(url, { ...init, credentials: 'include', redirect: 'error' }),
           () => current() && cookie === sessions.get(id))
-      } else if (isServerPlatform(id)) await shSetFavorite(id, trackId, liked, playlist)
+      } else if (isServerPlatform(id)) await shSetFavorite(id, trackId, liked)
       else return FAIL('请在该平台的官方播放器中管理喜欢的歌曲')
       if (!current()) return FAIL('账号状态已变更，请重新读取收藏')
       return OK({ id: trackId, liked })
@@ -631,9 +638,9 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
     finally { changing.delete(key) }
   })
 
-  ipcMain.handle('platforms:favorites', async (event, id: PlatformId, offset: number = 0, playlist?: string) => {
+  ipcMain.handle('platforms:favorites', async (event, id: PlatformId, offset: number = 0) => {
     if (event.sender !== getWin()?.webContents || !event.senderFrame || event.senderFrame !== event.sender.mainFrame ||
-        !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) return FAIL('收藏请求无效')
+        !DEF_BY_ID.has(id) || !Number.isSafeInteger(offset) || offset < 0 || offset > 1_000_000) return FAIL('收藏请求无效')
     const account = vault.get(id)
     const server = isServerPlatform(id) ? getServer(id) : undefined
     try {
@@ -641,7 +648,7 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
       if (id === 'qq') return OK(await qqLikes().list(offset))
       if (id === 'kugou') return OK(await kgLikes().list(offset))
       if (isServerPlatform(id)) {
-        const data = await shFavorites(id, offset, playlist)
+        const data = await shFavorites(id, offset)
         const now = getServer(id)
         if (!server || !now || server.baseUrl !== now.baseUrl || server.username !== now.username) return FAIL('服务器账号已切换')
         return OK(data)
@@ -654,26 +661,36 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
         if (account !== vault.get(id) || sessions.get(id) !== cookie) return FAIL('网易云账号已切换')
         return OK(data)
       }
-      return FAIL('当前音源可在官方播放器中查看收藏，或关联已有歌单')
+      return FAIL('当前音源可在官方播放器中查看收藏')
     } catch (e) { return libErr(e, '无法读取平台收藏') }
   })
 
-  ipcMain.handle('platforms:lib-search', async (_e, id: PlatformId, kw: string) => {
+  ipcMain.handle('platforms:lib-search', async (_e, id: PlatformId, kw: string, region?: 'cn' | 'tw') => {
     if (!LIBRARY_PLATFORMS.includes(id)) return FAIL('这个平台的曲库接口还没接')
     try {
-      return OK(await libSearch(id, String(kw ?? ''), sessions.get(id) ?? ''))
+      return OK(await libSearch(id, String(kw ?? ''), sessions.get(id) ?? '', region))
     } catch (e) {
       return libErr(e, '搜索失败')
     }
   })
 
-  ipcMain.handle('platforms:lib-home', async (_e, id: PlatformId, region?: 'cn' | 'tw') => {
+  ipcMain.handle('platforms:server-catalog', async (event, id: string, kind: unknown) => {
+    if (!mainSender(event) || !isServerPlatform(id) ||
+      (kind !== 'songs' && kind !== 'albums' && kind !== 'playlists')) return FAIL('曲库参数无效')
+    try { return OK(await shCatalog(id, kind)) }
+    catch (error) { return libErr(error, '读取个人曲库失败') }
+  })
+  ipcMain.handle('platforms:lib-home', async (_e, id: PlatformId, region?: 'cn' | 'tw', part?: 'songs' | 'albums') => {
     if (!LIBRARY_PLATFORMS.includes(id)) return FAIL('这个平台的曲库接口还没接')
     try {
-      return OK(await libHome(id, sessions.get(id) ?? '', region))
+      return OK(await libHome(id, sessions.get(id) ?? '', region, part))
     } catch (e) {
       return libErr(e, '取首页失败')
     }
+  })
+  ipcMain.handle('platforms:qishui-radio', async (_e, station: unknown) => {
+    try { return OK(await qishui().radio(station)) }
+    catch (e) { return libErr(e, '获取汽水推荐失败') }
   })
   ipcMain.handle('platforms:lib-artist', async (_e, id: PlatformId, artistId: string) => {
     if (id !== 'qishui') return FAIL('音源暂未提供歌手页')
@@ -690,10 +707,10 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
     }
   })
 
-  ipcMain.handle('platforms:lib-album-tracks', async (_e, id: PlatformId, aid: string) => {
+  ipcMain.handle('platforms:lib-album-tracks', async (_e, id: PlatformId, aid: string, region?: 'cn' | 'tw') => {
     if (!LIBRARY_PLATFORMS.includes(id)) return FAIL('这个平台的专辑接口还没接')
     try {
-      return OK(await libAlbumTracks(id, String(aid ?? ''), sessions.get(id) ?? ''))
+      return OK(await libAlbumTracks(id, String(aid ?? ''), sessions.get(id) ?? '', region))
     } catch (e) {
       return libErr(e, '取专辑曲目失败')
     }
@@ -708,10 +725,10 @@ export function registerPlatformIpc(getWin: () => BrowserWindow | null): void {
     }
   })
 
-  ipcMain.handle('platforms:lib-album-meta', async (_e, id: PlatformId, aid: string) => {
+  ipcMain.handle('platforms:lib-album-meta', async (_e, id: PlatformId, aid: string, region?: 'cn' | 'tw') => {
     if (!LIBRARY_PLATFORMS.includes(id)) return FAIL('这个平台的专辑接口还没接')
     try {
-      return OK(await libAlbumMeta(id, String(aid ?? ''), sessions.get(id) ?? ''))
+      return OK(await libAlbumMeta(id, String(aid ?? ''), sessions.get(id) ?? '', region))
     } catch (e) {
       return libErr(e, '取专辑详情失败')
     }

@@ -38,19 +38,17 @@ for (let i=0;i<44100;i++) wav.writeInt16LE(Math.round(6000*Math.sin((i<22050?440
 function reply(path) {
   if (path==='/Items') return {Items:[{Id:'42',Name:'tone'}]}
   if (path==='/Audio/42/Lyrics') return {Metadata:{IsSynced:true},Lyrics:[{Start:0,Text:'甲'},{Start:5000000,Text:'乙'}]}
-  if (path.endsWith('/song.cgi')) return {success:true,data:{songs:[{id:'42'}]}}
-  if (path.endsWith('/lyrics.cgi')) return {success:true,data:{lyrics:'[00:00.000]甲\n[00:00.500]乙'}}
   if (path==='/rest/getSong.view') return {'subsonic-response':{status:'ok',song:{id:'42'}}}
   if (path==='/rest/getLyricsBySongId.view') return {'subsonic-response':{status:'ok',lyricsList:{
     structuredLyrics:[{synced:true,line:[{start:0,value:'甲'},{start:500,value:'乙'}]}]
   }}}
 }
 
-for(const id of ['navidrome','subsonic','audiostation','emby','jellyfin']) {
+for(const id of ['navidrome','emby','jellyfin']) {
   test(id+' 音频经播放器代理，支持分段、实测 WAV 规格和来回定位歌词', {timeout:30000}, async t=>{
     const server=createServer((req,res)=>{
       const {pathname}=new URL(req.url,'http://localhost')
-      if(['/rest/stream.view','/Audio/42/stream','/webapi/AudioStation/stream.cgi'].includes(pathname)) {
+      if(['/rest/stream.view','/Audio/42/stream'].includes(pathname)) {
         const start=Number(/^bytes=(\d+)-/.exec(req.headers.range)?.[1])
         if(!Number.isSafeInteger(start))return res.writeHead(400).end()
         res.writeHead(206,{'Content-Type':'audio/wav','Content-Range':'bytes '+start+'-'+(wav.length-1)+'/'+wav.length,

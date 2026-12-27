@@ -1,7 +1,7 @@
 import type { Album, Artist, Paged, Playlist, Track, User } from './types'
 import { getSource, sourceRevision } from './source'
 import { appleRegion } from './applePlayback'
-import { parseGuid, platformArtist, platformLibrary, toTrack, type PlatformSource } from './platformLibrary'
+import { appleCollection, isSelfHosted, serverCatalog, parseGuid, platformArtist, platformLibrary, toTrack, type PlatformSource } from './platformLibrary'
 
 export class ApiError extends Error {
   code: number
@@ -33,7 +33,16 @@ type LibraryPage = Awaited<ReturnType<typeof platformLibrary.search>>
 export type LibrarySeed = { source: PlatformSource; page?: LibraryPage; albums?: Paged<Album> }
 const requests = new Map<string, { at: number; data: Promise<LibraryPage> }>()
 let firstAlbums: Paged<Album> | undefined
-const readHome = (id: PlatformSource) => platformLibrary.home(id, id === 'apple' ? appleRegion() : undefined)
+const regionFor = (id: string) => id === 'apple' ? appleRegion() : undefined
+const homeKey = (id: PlatformSource) => id === 'apple' ? id + ':' + appleRegion() : id
+// 两份 Apple 榜单各自返回，专辑接口超时也不阻塞切换音源和歌曲列表。
+const readHome = (id: PlatformSource, part: 'songs' | 'albums' = 'songs') =>
+  platformLibrary.home(id, regionFor(id), part)
+
+function chartTracks(page: LibraryPage): Paged<Track> {
+  if (!page.tracks.list.length) throw new Error(page.trackError || 'Apple Music 暂未返回歌曲榜，请重试或切换榜单地区')
+  return page.tracks
+}
 
 // 验证目标音源时不切换全局 source。成功后首页直接复用这次返回的数据。
 export async function prepareLibrary(source: PlatformSource): Promise<LibrarySeed> {
@@ -41,28 +50,36 @@ export async function prepareLibrary(source: PlatformSource): Promise<LibrarySee
     const albums = unwrap<Album>(await call('/album/list', { page: 1, size: 12 }))
     return { source, albums }
   }
+  const key = homeKey(source)
   const page = await readHome(source)
+  if (source === 'apple') {
+    if (homeKey(source) !== key) throw new Error('榜单地区已更改，请重新检查连接')
+    chartTracks(page)
+  }
   return { source, page }
 }
 
 export function primeLibrary(seed: LibrarySeed): void {
   if (getSource() !== seed.source) return
   firstAlbums = seed.albums
-  if (seed.page) requests.set(seed.source, { at: Date.now(), data: Promise.resolve(seed.page) })
+  if (seed.page) requests.set(homeKey(seed.source), { at: Date.now(), data: Promise.resolve(seed.page) })
 }
 
 // 同一页会并行请求歌曲、专辑、歌单，复用尚未返回的请求。失败后允许立即重试。
-function libraryPage(kw?: string): Promise<LibraryPage> {
+function libraryPage(kw?: string, part: 'songs' | 'albums' = 'songs'): Promise<LibraryPage> {
   const src = getSource()
-  const key = kw === undefined ? src : `${src}|${kw}`
+  const albumChart = src === 'apple' && part === 'albums'
+  const key = homeKey(src) + (albumChart ? ':albums' : kw === undefined ? '' : '|' + kw)
   const hit = requests.get(key)
   if (hit && Date.now() - hit.at < 20_000) return hit.data
-  const data = kw === undefined ? readHome(src) : platformLibrary.search(src, kw)
+  const data = kw === undefined ? readHome(src, part) : platformLibrary.search(src, kw, regionFor(src))
   if (requests.size >= 32) requests.delete(requests.keys().next().value!)
   requests.set(key, { at: Date.now(), data })
-  void data.catch(() => {
-    if (requests.get(key)?.data === data) requests.delete(key)
-  })
+  const discard = () => { if (requests.get(key)?.data === data) requests.delete(key) }
+  void data.then(page => {
+    const empty = albumChart ? !page.albums.list.length : !page.tracks.list.length
+    if (page.trackError || page.albumError || (src === 'apple' && empty)) discard()
+  }, discard)
   return data
 }
 
@@ -150,7 +167,23 @@ function live(p: Paged<Track>): Paged<Track> {
 /** 「最新加入」缓存：键是 nasRev，曲库重扫后 rev 变，自然失效重拉 */
 let recentAddedCache: { rev: number; promise: Promise<Track[]> } | null = null
 
+async function readCatalog<T>(fetchRows: (src: PlatformSource) => Promise<T[]>): Promise<T[]> {
+  const revision = sourceRevision()
+  const rows = await fetchRows(getSource())
+  return revision === sourceRevision() ? rows : []
+}
+
 export const api = {
+  appleSearch: async (kw: string): Promise<LibraryPage> => {
+    if (getSource() !== 'apple') throw new Error('请先切换到 Apple Music')
+    return libraryPage(kw)
+  },
+  // One snapshot retains the complete scene catalog and all personal lists.
+  sodaHome: async () => {
+    if (getSource() !== 'qishui') throw new Error('请先切换到汽水音乐')
+    const { tracks, playlists } = await libraryPage()
+    return { tracks: tracks.list, playlists: playlists.list }
+  },
   me: () => call<User>('/user/me'),
 
   tracks: async (page = 1, size = 300) => {
@@ -162,6 +195,8 @@ export const api = {
   /** 分页循环拉取全部曲目（服务端单页有上限，直到拿满 total） */
   allTracks: async (): Promise<Track[]> => {
     const src = getSource()
+    if (isSelfHosted(src)) return readCatalog(serverCatalog.songs)
+    if (src === 'apple') return chartTracks(await libraryPage()).list
     if (src !== 'fnos') return (await libraryPage()).tracks.list
     const atStart = sourceRevision()
     const out: Track[] = []
@@ -189,9 +224,30 @@ export const api = {
     return (await recentAddedCache.promise).slice(0, limit)
   },
 
+  allAlbums: async (): Promise<Album[]> => {
+    if (isSelfHosted(getSource())) return readCatalog(serverCatalog.albums)
+    const revision = sourceRevision()
+    const first = await api.albums(1, 300)
+    const all = [...first.list]
+    for (let page = 2; all.length < first.total && page <= 60; page++) {
+      if (revision !== sourceRevision()) return []
+      const next = await api.albums(page, 300)
+      if (!next.list.length) break
+      all.push(...next.list)
+    }
+    return revision === sourceRevision() ? all : []
+  },
+  allPlaylists: async (): Promise<Playlist[]> => {
+    if (isSelfHosted(getSource())) return readCatalog(serverCatalog.playlists)
+    return (await api.playlists(1, 300)).list
+  },
   albums: async (page = 1, size = 100) => {
     const src = getSource()
-    if (src !== 'fnos') return librarySlice((await libraryPage()).albums, page, size)
+    if (src !== 'fnos') {
+      const catalog = await libraryPage(undefined, 'albums')
+      if (catalog.albumError) throw new Error(catalog.albumError)
+      return librarySlice(catalog.albums, page, size)
+    }
     if (firstAlbums && page === 1 && size === 12) {
       const result = firstAlbums
       firstAlbums = undefined
@@ -215,7 +271,7 @@ export const api = {
     if (p) {
       /** 平台专辑：真去查一次专辑头信息，标题/封面/曲目数都是真的 */
       return window.fn.platforms
-        .libAlbumMeta(p.platform, p.id)
+        .libAlbumMeta(p.platform, p.id, regionFor(p.platform))
         .then((r) => {
           if (!r || r.ok !== true) throw new ApiError(r && 'code' in r ? r.code : -1, r && 'msg' in r ? r.msg : '专辑详情没拿到')
           const m = r.data as unknown as { name: string; cover: string; count: number; artist: string; year?: number }
@@ -238,6 +294,7 @@ export const api = {
     return call<Artist>('/artist/detail', { guid })
   },
   playlistDetail: (guid: string) => {
+    if (guid.startsWith('pl:apple:p:')) return appleCollection(guid, appleRegion()).then(c=>c.detail)
     const p = parseGuid(guid)
     if (p) {
       return window.fn.platforms
@@ -261,7 +318,7 @@ export const api = {
   /** 实测确认：专辑曲列表参数为 albumGUID，艺人曲列表为 artistGUID，歌单曲列表 guid 即可 */
   albumTracks: async (guid: string) => {
     const p = parseGuid(guid)
-    if (p) return platformLibrary.albumTracks(p.platform as PlatformSource, p.id)
+    if (p) return platformLibrary.albumTracks(p.platform as PlatformSource, p.id, regionFor(p.platform))
     return live(unwrap<Track>(await call('/track/album-detail/list', { albumGUID: guid, page: 1, size: 500 })))
   },
   artistTracks: async (guid: string) => {
@@ -270,6 +327,7 @@ export const api = {
     return live(unwrap<Track>(await call('/track/artist-detail/list', { artistGUID: guid, page: 1, size: 500 })))
   },
   playlistTracks: async (guid: string) => {
+    if (guid.startsWith('pl:apple:p:')) return (await appleCollection(guid, appleRegion())).songs
     const p = parseGuid(guid)
     if (p) return platformLibrary.playlistTracks(p.platform as PlatformSource, p.id)
     return live(unwrap<Track>(await call('/track/playlist-detail/list', { guid, page: 1, size: 500 })))
@@ -293,11 +351,11 @@ export const api = {
     return unwrap<Playlist>(await call('/search/playlist', { q, page: 1, size: 15 }, { timeout: SEARCH_TIMEOUT }))
   },
 
-  favorites: async (offset = 0, playlist?: string): Promise<Paged<Track> & { next?: number; note?: string }> => {
+  favorites: async (offset = 0): Promise<Paged<Track> & { next?: number; note?: string }> => {
     const source = getSource()
     const rev = sourceRevision()
     if (source !== 'fnos') {
-      const result = await window.fn.platforms.favorites(source, offset, playlist)
+      const result = await window.fn.platforms.favorites(source, offset)
       if (rev !== sourceRevision()) throw new Error('音源已切换，收藏已停止加载')
       if (!result?.ok) throw new Error(result?.msg || '未能读取账号收藏')
       const data = result.data as { tracks: Parameters<typeof toTrack>[0][]; total?: number; next?: number; note?: string }

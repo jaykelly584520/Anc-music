@@ -11,7 +11,6 @@ const { qqFavoritesClient } = await import('../src/main/platforms/api/qqFavorite
 const { kugouFavoritesClient } = await import('../src/main/platforms/api/kugouFavorites.ts')
 const { subsonicFavorites, subsonicSetFavorite } = await import('../src/main/platforms/api/subsonic.ts')
 const { embyFavorites, embySetFavorite } = await import('../src/main/platforms/api/emby.ts')
-const { synoPersonalPlaylists, synoFavorites, synoSetFavorite } = await import('../src/main/platforms/api/syno.ts')
 hooks.deregister()
 const json = obj => Response.json(obj)
 const fakeConfig = {username:'demo',userId:'user1',token:'mock',password:'fixture',baseUrl:'https://example.invalid'}
@@ -182,7 +181,8 @@ test('酷狗不写同名自建歌单，不把缺失 fileid 当作歌曲编号',a
   await assert.rejects(client.set('AF'.repeat(16),false),/行号/)
   assert.equal(writes,0)
 })
-for (const platform of ['navidrome','subsonic']) test(platform+' 使用星标 API，同步不改普通歌单',async t=>{
+test('Navidrome 使用星标 API，同步不改普通歌单',async t=>{
+  const platform='navidrome'
   const paths=[]
   mockFetch(t,async url=>{
     paths.push(url.pathname.split('/').pop().replace(/\.view$/,''))
@@ -217,45 +217,4 @@ for(const platform of ['emby','jellyfin']) test(platform+' 只读取当前用户
   await embySetFavorite(cfg,'s01',false)
   await assert.rejects(embySetFavorite(cfg,'s01',true),/确认/)
   assert.deepEqual(paths,['POST','DELETE','POST'])
-})
-test('群晖只允许个人普通歌单，移除前核对顺序，不覆盖整单，不修改共享歌单',async t=>{
-  const pid='playlist_personal_normal/2'
-  const cfg={...fakeConfig,id:'audiostation'}
-  let ids=['music_1','music_3'], writes=0, drift=false
-  mockFetch(t,async (url,init)=>{
-    const params=init.method==='POST'?new URLSearchParams(init.body):url.searchParams
-    assert.equal(params.get('library'),'personal')
-    const method=params.get('method')
-    if(method==='list')return json({success:true,data:{playlists:[
-      {id:pid,type:'normal',library:'personal',name:'喜欢'},
-      {id:pid+'1',type:'normal',library:'personal',sharing_status:'valid'},
-      {id:'playlist_personal_smart/3',type:'smart',library:'personal'},
-      {id:'playlist_shared_normal/4',type:'normal',library:'shared'}
-    ]}})
-    assert.equal(params.get('id'),pid)
-    if(method==='getinfo'){
-      const songs=ids.map(id=>({id,title:id}))
-      if(drift)ids.reverse()
-      return json({success:true,data:{playlists:[{id:pid,songs,library:'personal'}]}})
-    }
-    assert.equal(method,'updatesongs')
-    assert.equal(init.method,'POST')
-    writes++
-    if(params.get('limit')==='0') ids.push(params.get('songs'))
-    else {
-      assert.equal(params.get('limit'),'1')
-      assert.equal(params.get('songs'),'')
-      ids.splice(Number(params.get('offset')),1)
-    }
-    return json({success:true})
-  })
-  assert.deepEqual(await synoPersonalPlaylists(cfg),[{id:pid,name:'喜欢'}])
-  assert.equal((await synoFavorites(cfg,pid)).total,2)
-  await synoSetFavorite(cfg,pid,'music_4',true)
-  await synoSetFavorite(cfg,pid,'music_3',false)
-  assert.deepEqual(ids,['music_1','music_4'])
-  await assert.rejects(synoSetFavorite(cfg,pid+'1','music_4',false),/个人歌单/)
-  drift=true
-  await assert.rejects(synoSetFavorite(cfg,pid,'music_4',false),/顺序/)
-  assert.equal(writes,2)
 })

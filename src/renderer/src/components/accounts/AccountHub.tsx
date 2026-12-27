@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePlayer } from '../../store'
-import { SELF_HOSTED, type PlatformSource } from '../../platformLibrary'
+import { isSelfHosted, SELF_HOSTED, type PlatformSource } from '../../platformLibrary'
 import { openAppleMusic, useAppleMode, useAppleRegion } from '../../applePlayback'
 import { stopApplePanel } from '../../applePanel'
-import { sourceMode } from '../../source'
+import { canSwitchSource, sourceMode } from '../../source'
 import { api, prepareLibrary, resetLibraryCache, type LibrarySeed } from '../../api'
 import { brandIconOf } from './brandIcons'
 
@@ -19,9 +19,8 @@ interface Meta {
 }
 
 const CATEGORIES: [string, PlatformId[]][] = [
-  ['个人曲库', ['fnos']],
-  ['在线音乐', ['netease', 'kugou', 'qq', 'qishui', 'apple', 'spotify']],
-  ['自建服务器', ['navidrome', 'subsonic', 'audiostation', 'emby', 'jellyfin']]
+  ['个人曲库', ['fnos', ...SELF_HOSTED]],
+  ['在线音乐', ['qishui', 'apple', 'netease', 'kugou', 'qq', 'spotify']]
 ]
 const ORDER = CATEGORIES.flatMap(([, ids]) => ids)
 const sectionFor = (id: PlatformId): string | undefined => CATEGORIES.find(([, ids]) => ids[0] === id)?.[0]
@@ -35,8 +34,6 @@ const META: Record<PlatformId, Meta> = {
   spotify: { id: 'spotify', name: 'Spotify', color: '#1ED760', mark: 'S' },
   qishui: { id: 'qishui', name: '汽水音乐', color: '#1F5C4A', mark: '汽' },
   navidrome: { id: 'navidrome', name: 'Navidrome', color: '#3E63DD', mark: 'N' },
-  subsonic: { id: 'subsonic', name: 'Subsonic', color: '#2BB3F3', mark: 'S' },
-  audiostation: { id: 'audiostation', name: 'Audio Station', color: '#1AAE9F', mark: '群' },
   emby: { id: 'emby', name: 'Emby', color: '#52B54B', mark: 'E' },
   jellyfin: { id: 'jellyfin', name: 'Jellyfin', color: '#A55EEA', mark: 'J' }
 }
@@ -46,8 +43,6 @@ export function sourceTitle(id: PlatformSource): string { return META[id]?.name 
 /** 自建服务器的地址提示（地址填根地址，不填端口走默认） */
 const SERVER_HINT: Partial<Record<PlatformId, string>> = {
   navidrome: 'http://192.168.1.5:4533',
-  subsonic: 'http://192.168.1.5:4040',
-  audiostation: 'http://192.168.1.5:5000',
   emby: 'http://192.168.1.5:8096',
   jellyfin: 'http://192.168.1.5:8096'
 }
@@ -80,12 +75,12 @@ function AppleProfile({ view, busy, note, logout }: {
     setChecking(true)
     setMessage('')
     try {
-      const res = await window.fn.platforms.sync('apple')
+      const res = await window.fn.platforms.sync('apple', region)
       if (!res.ok) setMessage(res.msg)
     } catch {
       setMessage('暂时无法确认登录状态，可稍后重试。')
     } finally { setChecking(false) }
-  }, [])
+  }, [region])
   const opened = useRef(false)
   useEffect(() => {
     if (view.verified) setMessage('')
@@ -134,7 +129,7 @@ function AppleProfile({ view, busy, note, logout }: {
           </select>
         </label>
         <div className="ac-profile-sub">{mode === 'preview' ? '在 Anc 内播放公开试听片段，可随时切回官方播放。'
-          : browser ? '选歌后在系统浏览器中打开 Apple Music。' : '在内置 Apple Music 里点播放。返回 Anc 后可继续听，切换音源时停止。'}</div>
+          : browser ? '选歌后在系统浏览器中打开 Apple Music。' : '登录后可在 Anc 点歌，用底栏控制播放。整曲可用性由订阅和地区决定。'}</div>
         {(message || (!view.verified && note)) && <div className="ac-note" role="status">{message || note}</div>}
       </div>
     </div>
@@ -291,7 +286,7 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
       if (!res.ok) throw new Error()
       setViewError(false)
       const map: Partial<Record<PlatformId, RemoteView>> = {}
-      for (const v of res.data as RemoteView[]) map[v.id] = v
+      for (const v of res.data as RemoteView[]) if (canSwitchSource(v.id)) map[v.id] = v
       setViews(map)
     } catch {
       if (request === viewRev.current) setViewError(true)
@@ -311,7 +306,7 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
 
   /* 切到某台自建服务器时，把它已存的地址/账号读回来（密码不回显，只记「已保存」） */
   useEffect(() => {
-    if (!SELF_HOSTED.includes(sel)) return undefined
+    if (!isSelfHosted(sel)) return undefined
     let alive = true
     setSrvLoading(true)
     setSrvBase('')
@@ -367,7 +362,7 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
     if (id === 'apple') return v?.verified ? { on: true, text: 'Anc 内已登录' }
       : { on: false, text: v?.linked ? '待验证' : 'Apple 账户' }
     /* 自建服务器的 linked 语义是「配过服务器」，不是「登录成功」，文案要分开说 */
-    if (SELF_HOSTED.includes(id)) {
+    if (isSelfHosted(id)) {
       if (!v?.linked) return { on: false, text: '未配置' }
       return v.verified ? { on: true, text: v.account || '已验证' } : { on: false, text: '待验证' }
     }
@@ -378,7 +373,7 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
   const meta = META[sel]
   const remote = sel === 'fnos' ? undefined : viewOf(sel)
   const remoteLinked = Boolean(remote?.linked)
-  const isServer = SELF_HOSTED.includes(sel)
+  const isServer = isSelfHosted(sel)
   const isCurrent = String(source) === sel
   const mode = sourceMode[sel]
   const headTitle = isServer ? `${meta.name} 服务器` : meta.name
@@ -787,7 +782,7 @@ export default function AccountHub({ visible = true }: { visible?: boolean }): R
                 setSrvBase('')
                 setSrvUser('')
                 setSrvHasPass(false)
-                setSrvLoading(SELF_HOSTED.includes(r.id))
+                setSrvLoading(isSelfHosted(r.id))
                 setPassword('')
                 setAccessCode('')
                 setAdvanced(false)

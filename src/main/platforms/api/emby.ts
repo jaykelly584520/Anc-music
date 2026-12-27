@@ -277,28 +277,75 @@ export async function embyHome(cfg: ServerConfig, platform: PlatformId): Promise
   }
 }
 
+const PAGE_SIZE = 500
+const MAX_PAGES = 200
+
+async function pagedItems<T extends { id: string }>(
+  cfg: ServerConfig,
+  path: string,
+  params: Record<string, string | boolean>,
+  convert: (raw: unknown) => T | null
+): Promise<T[]> {
+  const items: T[] = []
+  const seen = new Set<string>()
+  let offset = 0
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const response = await call(cfg, path, {
+      ...params, StartIndex: offset, Limit: PAGE_SIZE, EnableTotalRecordCount: true
+    })
+    if (!Array.isArray(response.Items)) throw new Error('服务器没有返回媒体列表')
+    const previous = items.length
+    for (const raw of response.Items) {
+      const item = convert(raw)
+      if (!item) continue
+      // 歌单允许同一首歌出现在不同位置，优先按条目 ID 判断重复。
+      const entry = str(dict(raw).PlaylistItemId)
+      const key = entry ? 'entry:' + entry : item.id
+      if (seen.has(key)) continue
+      seen.add(key)
+      items.push(item)
+    }
+    if (previous === items.length) return items
+    // 服务端可能另设每页上限，按实际返回的原始记录数推进。
+    offset += response.Items.length
+    const total = num(response.TotalRecordCount)
+    if (total > 0 ? offset >= total : response.Items.length < PAGE_SIZE) return items
+  }
+  throw new Error('媒体列表分页超出上限，请缩小曲库范围后重试')
+}
+
+export async function embyCatalog(
+  cfg: ServerConfig,
+  platform: PlatformId,
+  kind: 'songs' | 'albums' | 'playlists'
+): Promise<LibTrack[] | LibAlbum[] | LibPlaylist[]> {
+  const base = { Recursive: true, SortBy: 'SortName', SortOrder: 'Ascending', Fields: FIELDS }
+  if (kind === 'songs') {
+    return pagedItems(cfg, '/Items', { ...base, IncludeItemTypes: 'Audio', Fields: AUDIO_FIELDS },
+      row => toTrack(cfg, cfg.token!, platform, row))
+  }
+  if (kind === 'albums') {
+    return pagedItems(cfg, '/Items', { ...base, IncludeItemTypes: 'MusicAlbum' },
+      row => toAlbum(cfg, cfg.token!, platform, row))
+  }
+  return pagedItems(cfg, '/Items', { ...base, IncludeItemTypes: 'Playlist' },
+    row => toPlaylist(cfg, platform, row))
+}
+
 export async function embyAlbumTracks(
   cfg: ServerConfig,
   platform: PlatformId,
   albumId: string
 ): Promise<{ name: string; tracks: LibTrack[] }> {
   const s = await ensureToken(cfg)
-  const meta = await embyAlbumMeta(cfg, albumId).catch(() => ({ name: '专辑', cover: '', count: 0 }))
-  const j = await call(cfg, '/Items', {
-    userId: s.userId,
-    ParentId: albumId,
-    Recursive: true,
-    IncludeItemTypes: 'Audio',
-    Fields: AUDIO_FIELDS,
-    SortBy: 'ParentIndexNumber,IndexNumber,SortName',
-    Limit: 500
-  })
-  return {
-    name: meta.name,
-    tracks: arr(dict(j).Items)
-      .map((x) => toTrack(cfg, s.token, platform, x))
-      .filter((t): t is LibTrack => Boolean(t))
-  }
+  const [meta, tracks] = await Promise.all([
+    embyAlbumMeta(cfg, albumId).catch(() => ({ name: '专辑' })),
+    pagedItems(cfg, '/Items', {
+      ParentId: albumId, Recursive: true, IncludeItemTypes: 'Audio',
+      Fields: AUDIO_FIELDS, SortBy: 'ParentIndexNumber,IndexNumber,SortName'
+    }, row => toTrack(cfg, s.token, platform, row))
+  ])
+  return { name: meta.name, tracks }
 }
 
 export async function embyAlbumMeta(
@@ -323,18 +370,12 @@ export async function embyPlaylistTracks(
   pid: string
 ): Promise<{ name: string; tracks: LibTrack[]; cover?: string }> {
   const s = await ensureToken(cfg)
-  const j = await call(cfg, `/Playlists/${encodeURIComponent(pid)}/Items`, {
-    userId: s.userId,
-    Fields: AUDIO_FIELDS,
-    Limit: 500
-  })
-  const meta = await embyPlaylistMeta(cfg, pid).catch(() => ({ name: '歌单', cover: '', count: 0 }))
-  return {
-    name: meta.name,
-    tracks: arr(dict(j).Items)
-      .map((x) => toTrack(cfg, s.token, platform, x))
-      .filter((t): t is LibTrack => Boolean(t))
-  }
+  const [meta, tracks] = await Promise.all([
+    embyPlaylistMeta(cfg, pid).catch(() => ({ name: '歌单' })),
+    pagedItems(cfg, `/Playlists/${encodeURIComponent(pid)}/Items`, { Fields: AUDIO_FIELDS },
+      row => toTrack(cfg, s.token, platform, row))
+  ])
+  return { name: meta.name, tracks }
 }
 
 export async function embyPlaylistMeta(

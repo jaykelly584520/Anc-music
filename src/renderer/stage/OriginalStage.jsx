@@ -12,6 +12,7 @@ import css from '../../../vendor/folia-0.8.4/src/stage.css?inline'
 import { apiBackground, originalLines, stageTheme } from './adapt'
 import { readAudioBands, readStageSpectrum } from '../src/analyser'
 import { liveAudioPlaying, liveAudioTime } from '../src/store'
+import PreviewLoading from '../src/components/immersive/PreviewLoading'
 import { useStageSettings } from './stageSettings'
 import { sampleBeat, useStageBeat } from './stageBeat'
 import { renderSettings, renderBackground } from './stageQuality'
@@ -131,7 +132,7 @@ export default function OriginalStage(props) {
               currentLineIndex={active} seed={trackId}
               songTitle={focused ? undefined : songTitle} songArtist={focused ? undefined : songArtist}
               songAlbum={focused ? undefined : songAlbum} coverUrl={coverUrl} theme={theme} subtitleTheme={subtitleTheme}
-              isPreviewMode={preview} isPlayerChromeHidden={idle || preview}
+              isPreviewMode={preview} previewScale={props.previewScale} isPlayerChromeHidden={idle || preview}
               showText={!focused} paused={!playing} staticMode={false} animateStyleSwitch={!preview}
               lyricsFontScale={fontScale} subtitleFontScale={text.subScale}
               visualizerOpacity={text.textOpacity} hideTranslationSubtitle={hidden}
@@ -150,7 +151,8 @@ export default function OriginalStage(props) {
         </I18nextProvider>, target)}
     </div>
     {focused && <FocusLyrics {...props} sample={preview && trackId.startsWith('preview:')} />}
-    {!focused && !ready && <div className="anc-stage-arriving">{lyrics[active]?.text || songTitle || '音乐播放中'}</div>}
+    {!focused && !ready && (preview ? <PreviewLoading mode={mode} /> :
+      <div className="anc-stage-arriving">{lyrics[active]?.text || songTitle || '音乐播放中'}</div>)}
     </>
   )
 }

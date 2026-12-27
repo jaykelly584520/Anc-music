@@ -71,7 +71,8 @@ const VisualizerSonnet: React.FC<VisualizerSharedProps> = (props) => {
     // !postProcessEnabled（开了后处理画面画进滤镜自己的多重采样目标，画布 MSAA 只剩画框边缘受益）。
     // 预览（样式架小图、样式窗口、主题乐园）保持原来的密度和抗锯齿，不跟这两个设置。
     const renderQuality = useLyricRenderQuality(sonnetTuning.render);
-    const renderScale = isPreviewMode ? 1 : renderQuality.scale;
+    // Anc-music 2026-12-27: size the preview framebuffer to the visible editor.
+    const renderScale = isPreviewMode ? (props.previewScale ?? 1) : renderQuality.scale;
     const antialiasMode = isPreviewMode ? 'auto' : renderQuality.antialias;
     const antialias = resolveLyricAntialias(antialiasMode, !sonnetTuning.postProcessEnabled);
     const renderScaleRef = useRef(renderScale);

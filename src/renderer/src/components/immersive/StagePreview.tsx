@@ -1,10 +1,13 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { OriginalStageProps } from '../../../stage/OriginalStage'
+import PreviewLoading from './PreviewLoading'
+import { previewRenderScale, type PreviewScale } from './renderBudget'
 import { StageBoundary } from './StageBoundary'
 import type { ImmSceneCtx, ImmStyleDef } from './types'
 import { usePlayer } from '../../store'
 import FocusLyrics, { usesFocus } from './FocusLyrics'
 
+export type DockPreview = (node: HTMLDivElement | null, scale: PreviewScale) => void
 export type ExtensionPreview = { scene: NonNullable<ImmStyleDef['Scene']>; ctx: ImmSceneCtx }
 
 /** Keep the cover wall and the artwork visible. Only one renderer owns the words. */
@@ -33,7 +36,8 @@ const startAt = period * 4 + .95
 
 // Preview is an actual visualizer with the same component, tuning, artwork and
 // timing adapter as playback. Fit its coordinate space to the small viewport.
-export default function StagePreview({ backdrop, original, extension, live, playing, sample }: {
+export default function StagePreview({ backdrop, dockPreview, original, extension, live, playing, sample }: {
+  dockPreview: DockPreview
   backdrop: HTMLDivElement
   original?: OriginalStageProps
   extension?: ExtensionPreview
@@ -41,6 +45,8 @@ export default function StagePreview({ backdrop, original, extension, live, play
   playing: boolean
   sample: keyof typeof sources
 }): React.JSX.Element {
+  const [renderScale, setRenderScale] = useState<PreviewScale>(1)
+  const attach = useCallback((node: HTMLDivElement | null) => dockPreview(node, renderScale), [dockPreview, renderScale])
   const mount = useRef<HTMLDivElement>(null)
   const dock = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -72,6 +78,7 @@ export default function StagePreview({ backdrop, original, extension, live, play
       const height = frame.clientHeight
       if (!width || !height) return
       const scale = Math.min(width / 1024, height / 570, .95)
+      setRenderScale(previewRenderScale(scale))
       stage.style.width = Math.ceil(width / scale) + 'px'
       stage.style.height = Math.ceil(height / scale) + 'px'
       stage.style.transform = 'scale(' + scale + ')'
@@ -96,16 +103,17 @@ export default function StagePreview({ backdrop, original, extension, live, play
     }
     return () => cancelAnimationFrame(id)
   }, [playing, live, end])
-  const source = !original ? null : live ? original : {
+  const source = !original || live ? null : {
     ...original, trackId: 'preview:' + sample, songTitle: '光与回声', songArtist: '有朝',
     lyrics: words, duration: end, active: Math.floor(position / period), playing, position
   }
   return (
     <div className="anc-stage-preview" ref={mount}>
       <div className="anc-backdrop-dock" ref={dock} aria-hidden="true" />
-      <StageBoundary mode={original?.mode ?? 'extension'} fallback={source?.lyrics[source.active]?.text || source?.songTitle}>
-        <Suspense fallback={<div className="anc-stage-arriving">{source?.lyrics[source.active]?.text || source?.songTitle || '歌词预览'}</div>}>
-          {source && <Stage {...source} panelOpen={false} idle preview />}
+      {original && live && <div ref={attach} className="anc-stage-dock" />}
+      <StageBoundary key={source?.mode} mode={original?.mode ?? 'extension'} fallback={source?.lyrics[source.active]?.text || source?.songTitle}>
+        <Suspense fallback={source && <PreviewLoading mode={source.mode} />}>
+          {source && <Stage {...source} panelOpen={false} idle preview previewScale={renderScale} />}
           {extension && <ExtensionStage scene={extension.scene} ctx={live ? extension.ctx : {
             ...extension.ctx, samplePreview: true, currentTime: position, duration: end, lines: words,
             active: Math.floor(position / period), playing

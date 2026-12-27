@@ -2,10 +2,9 @@
  * 各来源的官方图标（v2.10.196）
  *
  * 图标口径（都是各家的官方标识，不是自己画的字母）：
- *  - 飞牛 / Apple Music / 网易云 / 酷狗 / QQ音乐 / 汽水 / Spotify / Emby / Audio Station(DS audio)
+ *  - 飞牛 / Apple Music / 网易云 / 酷狗 / QQ音乐 / 汽水 / Spotify / Emby
  *      → 各自 App Store 官方应用图标（512×512 源，落到 128×128 跟着界面走）
  *  - Navidrome → 项目仓库里的官方 logo（resources/logo-192x192.png）
- *  - Subsonic  → 官网的潜艇 logo（512×406，裁成方形）
  *  - Jellyfin  → 官方 brand 三角标（矢量，按品牌色 #00A4DC 上色）
  * 全部走本地资源，运行时不联网，换机器也不掉图标。
  */
@@ -17,8 +16,6 @@ import qqIcon from '../../assets/brands/qq.png'
 import spotifyIcon from '../../assets/brands/spotify.png'
 import qishuiIcon from '../../assets/brands/qishui.png'
 import navidromeIcon from '../../assets/brands/navidrome.png'
-import subsonicIcon from '../../assets/brands/subsonic.png'
-import audiostationIcon from '../../assets/brands/audiostation.png'
 import embyIcon from '../../assets/brands/emby.png'
 import jellyfinIcon from '../../assets/brands/jellyfin.svg'
 
@@ -31,8 +28,6 @@ export const BRAND_ICON: Record<string, string> = {
   spotify: spotifyIcon,
   qishui: qishuiIcon,
   navidrome: navidromeIcon,
-  subsonic: subsonicIcon,
-  audiostation: audiostationIcon,
   emby: embyIcon,
   jellyfin: jellyfinIcon
 }

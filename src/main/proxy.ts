@@ -222,7 +222,7 @@ export class MediaProxy {
     /**
      * 远程音频透传（v2.10.194）
      *
-     * Navidrome / Subsonic / Audio Station / Emby / Jellyfin 这几台自建服务器的
+     * Navidrome / Emby / Jellyfin 这几台自建服务器的
      * /rest/stream、/Audio/{id}/stream、stream.cgi 一般都不发 CORS 头，
      * 而播放器为了接 Web Audio 分析器固定用了 crossOrigin="anonymous"，
      * 直连会被拦。统一从这里转一手：补 Access-Control-Allow-Origin、透传 Range。

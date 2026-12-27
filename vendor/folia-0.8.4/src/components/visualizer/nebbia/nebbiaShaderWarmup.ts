@@ -1,7 +1,7 @@
 // Anc-music, 2026-12-20: adapt stage integration to the local player. See NOTICE.md in the Folia source tree.
-import { readStoredTuning } from '../../../ancHost';
+// Anc-music, 2026-12-27: compile the variant selected in the host's visualizer settings.
 import { canRenderFogToFloat, NebbiaProgramBuild } from './nebbiaPrograms';
-import nebbiaTuning from './tuning';
+import { normalizeNebbiaTuning } from './tuning';
 
 // src/components/visualizer/nebbia/nebbiaShaderWarmup.ts
 // 启动时预先编雾笺的着色器（entry.tsx 的 prewarm：保存的歌词样式是雾笺时应用一启动就调，否则首屏出来后空闲时调）。在一个不上屏的
@@ -15,7 +15,7 @@ const GIVE_UP_MS = 30_000;
 let started = false;
 
 /** 预热一次（同一个窗口里只做一次）；没有 WebGL2 或编不过时什么都不做，运行时照常处理。 */
-export const warmNebbiaShaders = (): void => {
+export const warmNebbiaShaders = (settings?: unknown): void => {
     if (started || typeof document === 'undefined') return;
     started = true;
     const canvas = document.createElement('canvas');
@@ -34,8 +34,7 @@ export const warmNebbiaShaders = (): void => {
     }
     const startedAt = performance.now();
     // 窗外是哪套场景、玻璃是哪种是着色器变体：按保存的那套编
-    const { defaults, storage } = nebbiaTuning;
-    const saved = storage ? readStoredTuning({ defaults, storage }) : defaults;
+    const saved = normalizeNebbiaTuning(settings);
     const scene = saved.behind === 'aquarium' ? 'aquarium' : 'night';
     const build = new NebbiaProgramBuild(gl, canRenderFogToFloat(gl), scene, saved.glass);
     const finish = (outcome: string, error?: unknown) => {

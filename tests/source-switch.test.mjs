@@ -11,7 +11,7 @@ const hooks = registerHooks({
 })
 const { canSwitchSource, getSource, isPlatformSource, loadSource, setSource, sourceMode } =
   await import('../src/renderer/src/source.ts')
-const { api, canEditNas, resetLibraryCache } = await import('../src/renderer/src/api.ts')
+const { api, canEditNas, resetLibraryCache, prepareLibrary, primeLibrary } = await import('../src/renderer/src/api.ts')
 const { SELF_HOSTED } = await import('../src/renderer/src/platformLibrary.ts')
 const { LIBRARY_PLATFORMS } = await import('../src/main/platforms/api/library.ts')
 const { SERVER_PLATFORMS } = await import('../src/main/platforms/api/servers.ts')
@@ -101,7 +101,7 @@ test('可选音源与主进程曲库、自建服务器和网页平台清单一�
 })
 
 test('已移除音源及未知键不能覆盖当前音源，启动时清理旧值并回退飞牛', () => {
-  for (const id of ['ytmusic', 'bodian', 'soda', 'unknown', '__proto__', 'constructor']) {
+  for (const id of ['ytmusic', 'bodian', 'soda', 'subsonic', 'audiostation', 'unknown', '__proto__', 'constructor']) {
     setSource('qq')
     setSource(id)
     assert.equal(getSource(), 'qq')
@@ -218,6 +218,44 @@ test('旧队列专辑与歌单根据 GUID 读取原音源，保留含冒号的�
   Object.assign(window.fn.platforms, { libAlbumTracks: read, libPlaylistTracks: read })
   await api.albumTracks('pl:apple:a:123')
   await api.playlistTracks('pl:qq:p:top:26')
-  assert.deepEqual(read.mock.calls.map(c => c.arguments), [['apple', '123'], ['qq', 'top:26']])
+  assert.deepEqual(read.mock.calls.map(c => c.arguments), [['apple', '123', 'cn'], ['qq', 'top:26']])
   assert.equal(nasCalls.length, 0)
+})
+
+test('Apple 仅有专辑时阻止切源，成功检查后复用榜单，按地区隔离同词搜索与首页', async t => {
+  setSource('qq')
+  const home = t.mock.fn(async (id, region) => ok({ songs: [track(id, region)] }))
+  home.mock.mockImplementationOnce(async () => ok({ songs: [], albums: [{ platform:'apple',id:'10',name:'A',artist:'B' }] }))
+  const search = t.mock.fn(async (id, kw, region) => ok({ tracks: [track(id, region + kw)] }))
+  Object.assign(window.fn.platforms, { libHome: home, libSearch: search })
+  await assert.rejects(prepareLibrary('apple'), /歌曲榜/)
+  assert.equal(getSource(), 'qq')
+  const seed = await prepareLibrary('apple')
+  setSource('apple')
+  primeLibrary(seed)
+  assert.equal((await api.allTracks())[0].title, 'cn')
+  assert.equal((await api.searchTracks('one')).list[0].title, 'cnone')
+  saved.set('anc.apple.region','tw')
+  assert.equal((await api.allTracks())[0].title, 'tw')
+  assert.equal((await api.searchTracks('one')).list[0].title, 'twone')
+  assert.equal(home.mock.callCount(), 3)
+  assert.equal(search.mock.callCount(), 2)
+})
+
+test('个人曲库的全部列表独立于首页，切换音源丢弃旧目录', async () => {
+  for(const id of SELF_HOSTED){
+    setSource(id)
+    window.fn.platforms.libHome = async () => ok({songs:[track(id,'preview')]})
+    window.fn.platforms.serverCatalog = async (platform,kind) => {
+      assert.equal(platform,id)
+      return ok(Array.from({length:320},(_,i)=>({...track(id,kind+i),name:kind+i})))
+    }
+    assert.equal((await api.tracks(1,20)).list.length,1)
+    assert.equal((await api.allTracks())[319].title,'songs319')
+    assert.equal((await api.allAlbums())[319].name,'albums319')
+    assert.equal((await api.allPlaylists())[319].name,'playlists319')
+    const pending=api.allTracks()
+    setSource('fnos')
+    assert.deepEqual(await pending,[])
+  }
 })

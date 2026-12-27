@@ -181,7 +181,7 @@ function id3End(head: Buffer): number {
  * 刻意**不掺文件大小**：同一首歌重下一次、tag 长度变了，文件大小跟着变，
  * 掺进去就永远撞不上——那正是查重最该抓到的情况。
  */
-function audioFingerprint(path: string, ext: string, size: number): string | null {
+function audioFingerprint(path: string, ext: string): string | null {
   const head = readHead(path, AUDIO_HEAD_BYTES)
   if (!head || head.length === 0) return null
   const start = audioStartOffset(head, ext)
@@ -391,7 +391,7 @@ export async function scanLocalHealth(
       }
 
       // 4) 查重：音频头指纹（剥标签、不含文件大小，重下改 tag 也能撞上）
-      const fp = audioFingerprint(t.localPath, ext, size)
+      const fp = audioFingerprint(t.localPath, ext)
       if (fp) {
         const item = mkItem('local', { ...t, artist: t.artistName, size }, '与同组曲目音频数据相同')
         const list = byFp.get(fp) ?? []

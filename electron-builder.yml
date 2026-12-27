@@ -4,7 +4,7 @@ copyright: Copyright © 2026 有朝｜設計事務所
 afterPack: scripts/clean-package.cjs
 directories:
   buildResources: build
-  output: dist-exe295
+  output: dist-exe296
 electronDist: node_modules/electron/dist
 files:
   - out/**
@@ -25,6 +25,15 @@ extraResources:
       - NOTICE.txt
   - from: build/stage-notices
     to: lyrics
+    filter:
+      - SOURCE.txt
+      - LICENSE
+      - NOTICE.md
+      - stage-sources.json
+      - licenses/**/*
+      - qishui/LICENSE
+      - qishui/LICENSE-api.txt
+      - qishui/NOTICE.md
   - from: build/icon.ico
     to: icon.ico
   - from: node_modules/ffmpeg-static/ffmpeg.exe

@@ -72,6 +72,8 @@ export interface Track {
 }
 
 export interface Playlist {
+  radioGroup?: string
+  isLiked?: boolean
   guid: string
   name: string
   coverId?: string
@@ -138,6 +140,7 @@ export interface AppConfig {
   collagePaused?: boolean
   /** v2.11.1 跨曲目交叉淡入淡出秒数（0=关） */
   crossfadeSec?: number
+  lyricsView?: 'regular' | 'effect'
   nowPlayingStyle?: NowPlayingStyle
   immersiveStyle?: ImmStyleKey
   /**

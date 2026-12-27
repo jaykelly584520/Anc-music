@@ -102,8 +102,7 @@ export default function FrostGL({
 }): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [ready, setReady] = useState(false)
-  const live = useRef({ grain, vignette, veil, enabled })
-  live.current = { grain, vignette, veil, enabled }
+  const redraw = useRef<(() => void) | null>(null)
 
   const ctxRef = useRef<{
     gl: WebGL2RenderingContext
@@ -133,29 +132,25 @@ export default function FrostGL({
       if (!sh) return null
       gl.shaderSource(sh, source)
       gl.compileShader(sh)
-      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) return null
       return sh
     }
     const vs = build(gl.VERTEX_SHADER, VERT)
     const fs = build(gl.FRAGMENT_SHADER, FRAG)
-    if (!vs || !fs) {
+    const prog = vs && fs ? gl.createProgram() : null
+    if (prog && vs && fs) {
+      gl.attachShader(prog, vs)
+      gl.attachShader(prog, fs)
+      gl.linkProgram(prog)
+    }
+    // 让两个阶段并行编译，只读取一次链接状态。
+    gl.deleteShader(vs)
+    gl.deleteShader(fs)
+    const buf = prog && gl.getProgramParameter(prog, gl.LINK_STATUS) ? gl.createBuffer() : null
+    if (!prog || !buf) {
+      gl.deleteProgram(prog)
       onReady?.(false)
       return undefined
     }
-    const prog = gl.createProgram()
-    if (!prog) {
-      onReady?.(false)
-      return undefined
-    }
-    gl.attachShader(prog, vs)
-    gl.attachShader(prog, fs)
-    gl.linkProgram(prog)
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-      onReady?.(false)
-      return undefined
-    }
-
-    const buf = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, buf)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
     const aPos = gl.getAttribLocation(prog, 'aPos')
@@ -174,7 +169,9 @@ export default function FrostGL({
     onReady?.(true)
     return () => {
       ctxRef.current = null
-      setReady(false)
+      gl.deleteBuffer(buf)
+      gl.deleteProgram(prog)
+      onReady?.(false)
     }
     // 只初始化一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -195,6 +192,7 @@ export default function FrostGL({
       if (cv.width !== w || cv.height !== h) {
         cv.width = w
         cv.height = h
+        redraw.current?.()
       }
     }
     fit()
@@ -207,54 +205,45 @@ export default function FrostGL({
     }
   }, [])
 
-  /* ---- 渲染循环：24fps 就够 ---- */
+  // 只有动态颗粒需要连续绘制。暂停、静态晕影或关闭后处理时，只响应参数和尺寸变化。
   useEffect(() => {
-    if (!ready) return undefined
+    const ctx = ctxRef.current
+    const cv = canvasRef.current
+    if (!ready || !ctx || !cv) return undefined
+    const { gl, prog, uni } = ctx
+    const g = enabled ? Math.max(0, Math.min(1, grain)) : 0
+    const v = enabled ? Math.max(0, Math.min(1, vignette)) : 0
+    const ve = enabled ? Math.max(0, Math.min(1, veil)) : 0
+    const animated = playing && g >= 0.004
     let raf = 0
-    let t0 = performance.now()
-    let last = 0
-    let lastGrain = -1
-    let lastVig = -1
-    const draw = (): void => {
-      raf = requestAnimationFrame(draw)
-      const ctx = ctxRef.current
-      const cv = canvasRef.current
-      if (!ctx || !cv) return
-      const now = performance.now()
-      if (now - last < 1000 / 24) return
-      last = now
-
-      const { gl, prog, uni } = ctx
-      const on = live.current.enabled
-      const g = on ? live.current.grain : 0
-      const v = on ? live.current.vignette : 0
-      const ve = on ? live.current.veil : 0
-      // 三个参数都接近 0（或本档关了后处理）：这一帧没什么可画的，直接跳过（不占 GPU）
-      if (g < 0.004 && v < 0.004 && ve < 0.004) {
-        if (lastGrain !== 0 || lastVig !== 0) {
-          gl.viewport(0, 0, cv.width, cv.height)
-          gl.clear(gl.COLOR_BUFFER_BIT)
-          lastGrain = 0
-          lastVig = 0
-        }
-        return
-      }
-      lastGrain = g
-      lastVig = v
-
+    let lastFrame = -1
+    const draw = (now: number): void => {
+      const frame = Math.floor(now * 24 / 1000)
+      if (animated) raf = requestAnimationFrame(draw)
+      if (lastFrame === frame) return
+      lastFrame = frame
       gl.viewport(0, 0, cv.width, cv.height)
       gl.clear(gl.COLOR_BUFFER_BIT)
+      if (g < 0.004 && v < 0.004 && ve < 0.004) return
       gl.useProgram(prog)
       gl.uniform2f(uni.uRes, cv.width, cv.height)
-      gl.uniform1f(uni.uTime, (now - t0) / 1000)
-      gl.uniform1f(uni.uGrain, Math.max(0, Math.min(1, g)))
-      gl.uniform1f(uni.uVignette, Math.max(0, Math.min(1, v)))
-      gl.uniform1f(uni.uVeil, Math.max(0, Math.min(1, ve)))
+      gl.uniform1f(uni.uTime, now / 1000)
+      gl.uniform1f(uni.uGrain, g)
+      gl.uniform1f(uni.uVignette, v)
+      gl.uniform1f(uni.uVeil, ve)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
-    raf = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(raf)
-  }, [ready])
+    redraw.current = () => {
+      cancelAnimationFrame(raf)
+      lastFrame = -1
+      raf = requestAnimationFrame(draw)
+    }
+    redraw.current()
+    return () => {
+      redraw.current = null
+      cancelAnimationFrame(raf)
+    }
+  }, [ready, playing, grain, vignette, veil, enabled])
 
   return <canvas ref={canvasRef} className="imm-frost" data-ready={ready ? 1 : 0} aria-hidden="true" />
 }

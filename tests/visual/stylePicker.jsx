@@ -1,21 +1,16 @@
+import {recordStyle} from '../../src/shared/recordStyles'
 import {overlayTop} from '../../src/renderer/src/hooks/overlayStack'
 
 const $=s=>document.querySelector(s)
 const rect=s=>$(s).getBoundingClientRect()
 const check=(ok,label)=>{if(!ok)throw Error('Picker '+label)}
 const {pointer}=window.fixture
-const panel=()=>rect('.np-fx-pop')
 async function waitFor(fn,label) {
-  const deadline=performance.now()+9000
+  const deadline=performance.now()+18000
   while(!fn()){
     check(performance.now()<deadline,label)
     await new Promise(r=>setTimeout(r,36))
   }
-}
-const isOpen=()=>!!$('.np-fx-pop')
-const bounded=()=>{
-  const b=panel()
-  return b.left>=7 && b.top>=7 && b.right<=innerWidth-7 && b.bottom<=innerHeight-7
 }
 
 export async function testPicker({usePlayer,settle,frame,keys}) {
@@ -23,7 +18,11 @@ export async function testPicker({usePlayer,settle,frame,keys}) {
   const pages=['vinyl','aurora','prism','sleeve','mist','spectrum','fluid','echo']
   const original=state().config
   const queue=state().queue
-  window.fn.patchConfig=async patch=>({ok:true,data:{...state().config,...patch}})
+  let saved={...original}
+  window.fn.patchConfig=async patch=>{
+    saved={...saved,...patch}
+    return {ok:true,data:saved}
+  }
   const hit=async (x,y)=>{
     await pointer('mouseDown',x,y)
     await pointer('mouseUp',x,y)
@@ -33,140 +32,211 @@ export async function testPicker({usePlayer,settle,frame,keys}) {
     const b=rect(s)
     await hit(b.x+b.width/2,b.y+b.height/2)
   }
-  const drag=async(x,y)=>{
-    const b=rect('.np-fx-handle')
-    const x0=b.x+b.width/2,y0=b.y+b.height/2
-    await pointer('mouseDown',x0,y0)
-    await pointer('mouseMove',(x0+x)/2,(y0+y)/2)
-    await pointer('mouseMove',x,y)
-    await pointer('mouseUp',x,y)
-    await settle(95)
-    check(isOpen() && bounded() && !state().immersive,'drag boundary')
+  const checkCredit=()=>{
+    check(!$('.style-use') && !/应用特效歌词|应用普通歌词|完成/.test($('.imm-pn-head').textContent),'unexpected confirmation')
+    const s='.imm-panel > .copyright'
+    check($(s)?.textContent==='© 有朝｜設計事務所','studio credit')
+    const panel=rect('.imm-panel'),credit=rect(s)
+    check(credit.height>0 && credit.top>=rect('.imm-pn-style').bottom-1 &&
+      credit.bottom<=panel.bottom && credit.left-panel.left<24,'credit below controls')
   }
-  const shot=async name=>{
-    const b=panel(), scroller=$('.np-fx-scroll')
-    check(bounded() && scroller.scrollWidth<=scroller.clientWidth+1,'clipped '+name)
-    await window.fixture.frame('menu-'+name,{issues:[],width:innerWidth,height:innerHeight,
-      panel:[b.x,b.y,b.width,b.height],scroll:scroller.scrollHeight-scroller.clientHeight,
-      cards:document.querySelectorAll('.np-fx-chip').length,art:document.querySelectorAll('.np-fx-chip [data-player-cover] img').length})
-  }
-  const key=k=>$('.np-fx-handle').dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}))
   const open=async()=>{
+    await waitFor(()=>$('.np-fx-btn'),'missing player entry')
     await click('.np-fx-btn')
-    await waitFor(isOpen,'open')
-    await settle(190)
-    check(overlayTop()==='fx-menu','overlay order')
-    const b=panel()
-    check(Math.abs(b.left+b.width/2-innerWidth/2)<1 && Math.abs(b.top+b.height/2-innerHeight/2)<1,'open centered')
+    await waitFor(()=>$('.imm-panel-scrim:modal .imm-pn-grid'),'missing modal')
+    await settle(175)
+    const b=rect('.imm-panel')
+    check(b.width>Math.min(1500,innerWidth*.7) && Math.abs(b.left+b.right-innerWidth)<4 && b.height<=innerHeight,'size and centering')
+    check(state().immersive==='editor' && overlayTop()==='imm-panel','editor layer')
+    checkCredit()
+  }
+  const pagesTab=async()=>{
+    await click('.style-modes button:last-child')
+    await waitFor(()=>$('.record-choices-list'),'page tab')
+    checkCredit()
+  }
+  const painted = async (key, isPreview) => {
+    const host=(isPreview?'.imm-pn-pv ':'.anc-stage-viewport ')+'.anc-original-stage[data-mode="'+key+'"]'
+    const started=performance.now()
+    await waitFor(()=>{
+      const stage=$(host)
+      const layer=stage?.shadowRoot?.querySelector('[data-visualizer-style="'+key+'"]:not([inert])')
+      if ($('.anc-stage-error')) throw Error('stage failed '+key)
+      return !!layer && !$('.anc-stage-arriving') && getComputedStyle(layer).opacity>.97 &&
+        [...layer.querySelectorAll('canvas')].some(canvas=>canvas.width>120 && canvas.getBoundingClientRect().width>120)
+    },'paint '+host)
+    await settle(370)
+    await window.fixture.frame((isPreview?'preview-':'applied-')+key,{issues:[],ms:Math.round(performance.now()-started)})
   }
   await open()
-  const cards=[...document.querySelectorAll('.np-fx-chip')]
-  check(cards.length===keys.length+pages.length,'card total')
-  const lyrics=$('.np-fx-group[data-group=imm]'), page=$('.np-fx-group[data-group=page]')
-  check($('.np-fx-head .np-fx-label').textContent==='沉浸式歌词' &&
-    page.querySelector('.np-fx-label').textContent==='播放页样式' && lyrics.nextElementSibling===page,'lyrics first')
-  check(document.querySelectorAll('.np-fx-head .np-fx-step button').length===2,'lyric navigation')
-  if(innerWidth>=672) {
-    check(lyrics.querySelector('button').offsetWidth>page.querySelector('button').offsetWidth,'lyrics prominence')
-    const last=lyrics.querySelector('button:last-child')
-    const first=[...lyrics.querySelectorAll('button')].find(e=>e.offsetTop===last.offsetTop)
-    check(Math.abs(first.getBoundingClientRect().left+last.getBoundingClientRect().right-innerWidth)<2,'center last row')
-    check(page.querySelector('button').offsetTop===page.querySelector('button:last-child').offsetTop,'compact page row')
+  check([...document.querySelectorAll('.style-modes button')].map(b=>b.textContent).join()==='特效歌词,普通歌词','style names')
+  check(!!$('.imm-pn-style-right') && !!$('.imm-pn-pv'),'parameter panel and preview')
+  check($('.imm-panel-scrim').contains(document.activeElement),'modal focus')
+  const extension={bravais:'.imm-brava',rings:'.imm-52hz',aurora:'.imm-aurora'}
+  const activeLayer=key=>{
+    const preview=$('.imm-pn-pv')
+    if (preview.querySelector('.anc-stage-error')) throw Error('stage failed '+key)
+    if (extension[key]) return preview.querySelector(extension[key])
+    const stage=preview.querySelector('.anc-original-stage[data-mode="'+key+'"]')
+    return stage?.shadowRoot?.querySelector('[data-visualizer-style="'+key+'"]:not([inert])')
   }
-  const handle=$('.np-fx-handle')
-  check(document.activeElement===handle,'opening focus')
-  const tab=(node,shiftKey)=>node.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey,bubbles:true,cancelable:true}))
-  tab(handle,true)
-  check(document.activeElement===cards.at(-1),'reverse focus')
-  tab(cards.at(-1),false)
-  check(document.activeElement===handle,'forward focus')
-  $('.np-fx-scroll').scrollTop=0
-  const pictures=()=>[...document.querySelectorAll('.np-fx-chip [data-player-cover] img')]
+  const select=async key=>{
+    const selector='.imm-pn-grid [data-key="'+key+'"]'
+    const card=$(selector)
+    check(!!card,'missing '+key)
+    card.scrollIntoView({block:'nearest',behavior:'instant'})
+    await click(selector+' .imm-pn-tile-art')
+    const placeholder=$('.imm-pn-pv [data-loading-style]')
+    check(placeholder ? placeholder.dataset.loadingStyle===key : activeLayer(key),'stale effect after click '+key)
+    check(state().immersiveStyle===key && state().immersive==='window' && card.matches('[aria-pressed=true]'),'single click '+key)
+    check(saved.lyricsView==='effect' && saved.immersiveStyle===key,'not saved on click '+key)
+  }
+  // Keep the playback store ticking while clicking the thumbnails, as it does with a live track.
+  usePlayer.setState({playing:true})
+  const timer=setInterval(()=>usePlayer.setState(s=>({currentTime:s.currentTime+.04})),40)
+  try {
+    for (const key of keys) {
+      const start=performance.now()
+      await select(key)
+      await waitFor(()=>{
+        const layer=activeLayer(key)
+        return layer && layer.getBoundingClientRect().width>100 && getComputedStyle(layer).opacity>.97 &&
+          !$('.imm-pn-pv .anc-stage-arriving') && !layer.querySelector('[data-picture-arriving]')
+      },'visible preview '+key)
+      console.log('visible preview',key,Math.round(performance.now()-start))
+      if (key==='nebbia') {
+        const canvas=activeLayer(key).querySelector('canvas')
+        const width=canvas.clientWidth*Math.min(devicePixelRatio,2)
+        const ratio=canvas.getBoundingClientRect().width/canvas.clientWidth
+        const expected=ratio<=.5 ? .5 : ratio<=.75 ? .75 : 1
+        check(Math.abs(canvas.width-width*expected)<2,'wrong shader size '+[canvas.width,width,expected])
+        console.log('visible preview pixels',canvas.width,canvas.height,expected)
+      }
+    }
+  } finally {
+    clearInterval(timer)
+    usePlayer.setState({playing:false,currentTime:13.6})
+  }
+  // Successive choices, including crossing between renderers, must leave the last one visible.
+  for (const key of ['sonnet','lumiere','rings','metaphor','aurora']) await select(key)
+  await waitFor(()=>activeLayer('aurora') && !$('.anc-stage-arriving'),'last click wins')
+  check(!!$('.imm-pn-tile-rand'),'random')
+  await click('.style-step [aria-label="下一档"]')
+  check(state().immersiveStyle===keys[0],'wrap forward')
+  await click('.style-step [aria-label="上一档"]')
+  check(state().immersiveStyle===keys.at(-1),'wrap backward')
+  $('.imm-pn-grid [data-key="'+keys[7]+'"]').click()
+  await settle(1200)
+  await window.fixture.frame('editor-lyrics',{issues:[],frame})
+  await pagesTab()
+  const pictures=()=>[...document.querySelectorAll('.record-choices-list [data-player-cover] img')]
   await waitFor(()=>pictures().filter(img=>img.naturalWidth).length===pages.length,'cover')
-  check([...document.querySelectorAll('.np-fx-chip .record-lines strong')].every(line=>
-    line.textContent.trim()===$('.np-right .lrc-line.active .lrc-original').textContent.trim()),'active lyric')
-  check(new Set([...document.querySelectorAll('.np-fx-chip .record-stage')].map(s=>s.dataset.stage)).size===pages.length,'shared scenes')
-  for(const card of cards){
-    const title=card.querySelector('.np-fx-chip-label')
-    const art=card.querySelector('.np-fx-swatch').getBoundingClientRect()
-    const range=document.createRange()
-    range.selectNodeContents(title)
-    const t=range.getBoundingClientRect()
-    check(Math.abs(t.left+t.width/2-art.left-art.width/2)<=1 &&
-      t.width<=art.width+1 && art.height>40 && t.top>=art.bottom-1,'label '+title.textContent)
+  const mainCover=$('.record-large-preview [data-player-cover] img')
+  await Promise.all([mainCover,...pictures()].map(img=>img.decode()))
+  check([mainCover,...pictures()].every(img=>!img.hidden && img.getBoundingClientRect().width>0),'decoded cover visible')
+  check(new Set([...document.querySelectorAll('.record-choices-list .record-stage')].map(s=>s.dataset.stage)).size===pages.length,'shared scenes')
+  await settle(1000)
+  await window.fixture.frame('editor-records',{issues:[],frame})
+  check($('.imm-panel-scrim').getAttribute('aria-label')==='普通歌词','regular title')
+  await click('.style-modes button:first-child')
+  usePlayer.setState({playing:true})
+  await click('.imm-pn-pv-tools .imm-pn-seg button:first-child')
+  await select('sonnet')
+  await waitFor(()=>activeLayer('sonnet') && $('.imm-pn-pv [data-preview-source="sample"]') && !$('.anc-stage-arriving'),'sample switch')
+  await select('lumiere')
+  await waitFor(()=>activeLayer('lumiere') && !$('.anc-stage-arriving'),'sample second switch')
+  await click('.imm-pn-pv-tools .imm-pn-seg button:last-child')
+  await waitFor(()=>$('.imm-pn-pv [data-preview-source="live"]'),'restore live preview')
+  await select('sonnet')
+  await painted('sonnet',true)
+  await click('.imm-pn-grid [data-key="metaphor"]')
+  await painted('metaphor',true)
+  await click('.imm-pn-grid [data-key="sonnet"]')
+  await painted('sonnet',true)
+  const live=$('.imm-pn-pv .anc-original-stage')
+  const canvas=live.shadowRoot.querySelector('[data-visualizer-style="sonnet"] canvas')
+  await click('.imm-pn-back')
+  check(live===$('.anc-stage-viewport .anc-original-stage') && !$('.anc-stage-arriving'),'live renderer was restarted on apply')
+  check(canvas.isConnected,'live canvas was discarded')
+  check(state().immersive==='window' && !state().showLyrics && !$('.imm-panel-scrim'),'enter')
+  await painted('sonnet',false)
+  // Applying the already selected style must also exit the scrolling overlay.
+  await click('.imm-chip[aria-keyshortcuts="Control+L"]')
+  check(!!$('.cine-lines'),'scrolling lyrics')
+  await click('.imm-gear')
+  await waitFor(()=>$('.imm-panel-scrim:modal .imm-pn-grid'),'reopen from scrolling lyrics')
+  await settle(210)
+  await select('sonnet')
+  await click('.imm-pn-back')
+  await waitFor(()=>$('.anc-stage-viewport .anc-original-stage[data-mode="sonnet"]') && !$('.anc-stage-arriving'),'apply from scrolling lyrics')
+  check(!$('.cine-lines') && !$('.imm-panel-scrim'),'scrolling layer blocked the effect')
+  const escapeToHome=async label=>{
+    const {queue,index,playing,currentTime}=state()
+    window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))
+    await settle(180)
+    check(!state().showLyrics && !state().immersive && state().route.name==='home' &&
+      $('[data-home]') && !$('.imm-panel-scrim,.nowplaying,.imm') && !overlayTop(),'Esc to home '+label)
+    check(state().queue===queue && state().index===index && state().playing===playing &&
+      state().currentTime===currentTime,'Esc interrupted playback '+label)
   }
-  check(panel().width <= 641 && rect('.np-fx-group[data-group=page] .np-fx-chip').width <= 153,'compact previews')
-  await shot('styles')
-  for(const card of cards){
-    card.scrollIntoView({block:'nearest'})
-    await settle(28)
-    const kind=card.dataset.key
-    const box=card.getBoundingClientRect()
-    await pointer('hover',box.x+box.width/2,box.y+box.height/2)
-    const stage=card.querySelector('.record-stage')
-    if(stage) await waitFor(()=>stage.dataset.running==='1','inline preview '+kind)
-    await settle(stage?420:70)
-    const after=card.getBoundingClientRect()
-    check(!$('.np-fx-zoom') && after.width===box.width && after.height===box.height && after.x===box.x && after.y===box.y,'hover resized '+kind)
-    check(!state().playing && !state().immersive && state().config===original,'hover changed playback '+kind)
-    if(stage) await shot('inline'+kind)
+  const expand=async()=>{
+    const cover='.np-art[aria-label="放大播放页"]'
+    await waitFor(()=>$(cover),'home cover')
+    await settle(160)
+    await click(cover)
+    await settle(300)
+    check(!$('.imm-panel-scrim'),'reopened the picker instead of the player')
   }
-  $('.np-fx-scroll').scrollTop=0
-  await pointer('hover',9,15)
-  await settle(100)
-  check(!$('.np-fx-zoom') && !$('.np-fx-chip .record-stage[data-running="1"]'),'hover recovery')
-  const at=panel()
-  await window.fixture.resize(2448,1240)
-  await waitFor(()=>Math.abs(innerWidth-2448)<2 && bounded(),'wide resize')
-  await settle(180)
-  const wide=panel()
-  check(Math.abs(wide.left+wide.width/2-innerWidth/2)<1 && Math.abs(wide.top+wide.height/2-innerHeight/2)<1 &&
-    wide.width===640 && wide.height<innerHeight-32,'wide centered')
-  await shot('wide')
-  await window.fixture.resize(...frame)
-  await waitFor(()=>Math.abs(innerWidth-frame[0])<=1 && bounded(),'restore before dragging')
-  await settle(110)
-  await drag(innerWidth-2,innerHeight-2)
-  check(panel().x>at.x+5 || panel().y>at.y+5,'position changed')
-  await shot('dragged')
-  await drag(1,1)
-  check(panel().left<12 && panel().top<12,'top left')
-  key('ArrowRight')
-  check(panel().left>=18,'keyboard')
-  key('Home')
-  check(Math.abs(panel().x-at.x)<1 && Math.abs(panel().y-at.y)<1,'position reset')
-  await drag(8,8)
-  handle.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,detail:2}))
-  check(Math.abs(panel().x-at.x)<1 && Math.abs(panel().y-at.y)<1,'double click reset')
-  await drag(innerWidth-1,innerHeight-1)
-  await window.fixture.resize(612,493)
-  await waitFor(()=>Math.abs(innerWidth-612)<2 && bounded(),'resize')
-  await settle(170)
-  $('.np-fx-scroll').scrollTop=1e4
-  await settle(70)
-  check(rect('.np-fx-handle').top>=0,'handle scroll')
-  const last=cards.at(-1).getBoundingClientRect()
-  check(last.bottom<panel().bottom+1,'last style')
-  await shot('small')
-  await click('.np-fx-exit')
-  check(!isOpen(),'close')
-  await window.fixture.resize(...frame)
-  await waitFor(()=>Math.abs(innerWidth-frame[0])<=1,'restore')
+  const regular=async()=>{
+    await expand()
+    await waitFor(()=>$('.np-fx-btn'),'regular player')
+    check(!state().immersive && state().showLyrics && $('.nowplaying.np-'+recordStyle(saved.nowPlayingStyle)),'reopen regular style')
+  }
+  const effect=async key=>{
+    await expand()
+    check(state().immersive==='window' && !state().showLyrics &&
+      state().immersiveStyle===key && $('.imm-gear'),'reopen effect '+key)
+  }
+  await escapeToHome('effect')
+  await effect('sonnet')
+  await click('.imm-gear')
+  await waitFor(()=>$('.imm-panel-scrim:modal .imm-pn-grid'),'settings from effect')
+  await settle(220)
+  await pagesTab()
+  check(saved.lyricsView==='effect','browsing regular tab changed selection')
+  await click('.record-choices-list [data-key="aurora"]')
+  check(saved.lyricsView==='regular' && saved.nowPlayingStyle==='aurora' && state().immersive==='editor','switch to regular')
+  await escapeToHome('regular settings')
+  await regular()
+  usePlayer.setState({playing:false,route:{name:'settings'}})
+  await escapeToHome('regular')
+  await regular()
   await open()
-  key('Home')
-  await hit(innerWidth-6,innerHeight-8)
-  check(!isOpen()&&!state().immersive,'outside')
-  await open()
-  key('Escape')
-  await settle(60)
-  check(!isOpen() && document.activeElement===$('.np-fx-btn'),'escape')
-  for (const style of [...pages.slice(1),'vinyl']) {
+  check(saved.lyricsView==='regular','browsing effects changed selection')
+  await select('sonnet')
+  await escapeToHome('effect settings')
+  await effect('sonnet')
+  await click('.imm-winbtn[aria-label="返回播放页"]')
+  await waitFor(()=>$('.np-fx-btn'),'regular via player back')
+  check(saved.lyricsView==='regular','player back did not remember regular lyrics')
+  await escapeToHome('regular via player back')
+  await regular()
+  for (const style of pages) {
     await open()
-    const s='.np-fx-group[data-group="page"] [data-key="'+style+'"]'
+    await pagesTab()
+    const s='.record-choices-list [data-key="'+style+'"]'
     $(s).scrollIntoView({block:'nearest'})
-    await settle(30)
+    await settle(50)
+    const b=rect(s)
+    await pointer('hover',b.x+b.width/2,b.y+b.height/2)
+    await settle(170)
+    check(rect(s).width===b.width && getComputedStyle($(s+' .imm-pn-tile-art')).transform==='none','no zoom')
     await click(s)
-    check(!isOpen()&&!state().immersive&&state().config.nowPlayingStyle===style &&
+    check($('.record-large-preview .record-stage').dataset.stage===style && !!$('.imm-panel-scrim'),'preview '+style)
+    check(state().config.nowPlayingStyle===style && saved.nowPlayingStyle===style && saved.lyricsView==='regular','saved before leaving '+style)
+    await click('.imm-pn-back')
+    await settle(350)
+    check(!$('.imm-panel-scrim')&&!state().immersive&&recordStyle(state().config.nowPlayingStyle)===style &&
       $('.nowplaying.np-'+style),'pick '+style)
     await waitFor(()=>$('.np-visual [data-player-cover] img')?.naturalWidth,'player artwork '+style)
     if (style==='sleeve') {
@@ -201,22 +271,13 @@ export async function testPicker({usePlayer,settle,frame,keys}) {
     await window.fixture.frame('stage-'+style,{issues:[],style})
   }
   await open()
+  await pagesTab()
   usePlayer.setState({index:1})
   await waitFor(()=>pictures().filter(img=>img.naturalWidth&&img.src.includes('art-1')).length===pages.length,'song change')
   usePlayer.setState({index:-1,queue:[]})
   await settle(145)
-  check(!pictures().length && document.querySelectorAll('.np-fx-chip [data-player-cover]').length===pages.length,'missing cover')
-  await shot('empty')
-  $('.np-fx-exit').click()
+  check(!pictures().length && document.querySelectorAll('.record-choices-list [data-player-cover]').length===pages.length,'missing cover')
+  await click('.imm-pn-back')
   usePlayer.setState({index:0,queue,config:original})
-  await settle(80)
-  for (const [label, from, to] of [['上一档',0,keys.length-1],['下一档',keys.length-1,0]]) {
-    usePlayer.setState({immersiveStyle:keys[from]})
-    await settle(40)
-    await open()
-    await click('.np-fx-step [aria-label="'+label+'"]')
-    check(!isOpen() && state().immersive==='window' && state().immersiveStyle===keys[to],label)
-    state().setImmersive(false)
-    await settle(65)
-  }
+  await settle(370)
 }

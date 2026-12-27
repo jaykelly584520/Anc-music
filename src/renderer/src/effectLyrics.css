@@ -310,6 +310,11 @@
              radial-gradient(ellipse at 66% 80%, #123139, transparent 60%), #080c16;
   color:#e6eff7; font-size:clamp(18px,2.1vw,38px); font-weight:550; line-height:1.62;
 }
+.anc-stage-arriving::after {
+  content:'正在加载特效…'; position:absolute; inset:auto 0 12%; font-size:var(--ui-small);
+  color:#e6eff7b0; font-weight:450; animation:anc-stage-wait .18s .25s both
+}
+@keyframes anc-stage-wait {from {opacity:0} to {opacity:1}}
 .anc-stage-preview .anc-stage-arriving { font-size:clamp(14px,1.45vw,22px); }
 .anc-stage-error { position: absolute; inset: 0; display: grid; place-items: center; padding: 9%; text-align: center; font-size: clamp(20px,3vw,44px); }
 
@@ -330,7 +335,7 @@
 .imm .imm-pn-pv[data-native="1"]::after { display:none; }
 .imm .imm-pn-pv[data-native="1"] { isolation:isolate; background:#09090b !important; }
 .anc-stage-preview { position:absolute;top:0;left:0;transform-origin:top left;overflow:hidden;isolation:isolate;pointer-events:none; }
-.anc-backdrop-dock { display: contents; }
+.anc-backdrop-dock, .anc-stage-dock, .anc-stage-dock > div { display: contents; }
 .anc-live-backdrop { position:absolute; inset:0; pointer-events:none; }
 .anc-stage-preview .anc-live-backdrop { isolation:isolate; z-index:0; }
 .imm[data-bg='url'] .imm-grain, .imm[data-bg='url'] .imm-frost { display:none; }

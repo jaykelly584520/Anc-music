@@ -1,5 +1,7 @@
+import { playlistStation } from '../../../shared/sodaRadio'
 import { useState } from 'react'
 import { api, canEditNas } from '../api'
+import AppleShelves from './AppleShelves'
 import CardGrid from '../components/CardGrid'
 import { useAsync } from '../hooks'
 import { usePlayer } from '../store'
@@ -7,6 +9,11 @@ import { coverKey } from '../utils'
 import { IconMusic, IconPlus } from '../components/Icons'
 
 export default function Playlists(): React.JSX.Element {
+  const apple = usePlayer(s=>s.source === 'apple')
+  return apple ? <div className="am-home"><AppleShelves expanded /></div> : <OtherPlaylists/>
+}
+
+function OtherPlaylists(): React.JSX.Element {
   const navigate = usePlayer((s) => s.navigate)
   const nasRev = usePlayer((s) => s.nasRev)
   const source = usePlayer((s) => s.source)
@@ -14,7 +21,7 @@ export default function Playlists(): React.JSX.Element {
   const soda = source === 'qishui'
   const playCollection = usePlayer(s => s.playCollection)
   const { data, loading, error, reload } = useAsync(async () => {
-    const list = (await api.playlists(1, 300)).list
+    const list = await api.allPlaylists()
     if (!isNas || !canEditNas()) return list
     // 飞牛 /playlist/list 不返回曲目数（只有 /playlist/detail 里才有 trackCount），
     // 不补一层的话卡片上永远看不出这个歌单有几首（2026-12-08 实测确认）。
@@ -99,7 +106,7 @@ export default function Playlists(): React.JSX.Element {
             coverId: coverKey(pl),
             title: pl.name,
             sub: pl.trackCount ? `${pl.trackCount} 首` : undefined,
-            onPlay: soda ? () => { void playCollection(() => api.playlistTracks(pl.guid)) } : undefined,
+            onPlay: soda ? () => { void playCollection(() => api.playlistTracks(pl.guid), 'play', playlistStation(pl.guid)) } : undefined,
             onOpen: () => navigate({ name: 'playlist', guid: pl.guid })
           }))}
         />

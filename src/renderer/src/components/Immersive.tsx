@@ -1,6 +1,8 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { StageBoundary } from './immersive/StageBoundary'
+import type { PreviewScale } from './immersive/renderBudget'
+import PreviewLoading from './immersive/PreviewLoading'
 import { ExtensionStage } from './immersive/StagePreview'
 import { usesFocus } from './immersive/FocusLyrics'
 import type { OriginalStageProps } from '../../stage/OriginalStage'
@@ -13,7 +15,7 @@ import { watchEffectIdle } from './immersive/effectTransport'
 import { queueControls } from '../playModes'
 import QueuePanel from './QueuePanel'
 import { Seg, StylePanel } from './immersive/panels/ImmPanels'
-import { IMM_BG_LABEL, liveAudioPlaying, liveAudioTime, usePlayer } from '../store'
+import { liveAudioPlaying, liveAudioTime, usePlayer } from '../store'
 import { useStagePalette } from './LyricStage'
 import CoverRing from './immersive/shared/CoverRing'
 import ImmFrame from './immersive/shared/ImmFrame'
@@ -23,6 +25,7 @@ import ImmLyricLine from './immersive/ImmLyricLine'
 import { bandOf, breathOf } from './immersive/lyricEngine'
 import { leaveEffects, toggleEffectsFullscreen } from './immersive/enterMode'
 import { useClickOutside } from '../hooks/useClickOutside'
+import { exitLyricsToHome } from '../hooks/useLyricsEscape'
 import { useOverlayLayer } from '../hooks/overlayStack'
 import { paramsOf } from './immersive/styleParams'
 import { CoverPaint } from './immersive/background/CoverPaint'
@@ -76,7 +79,9 @@ export default function Immersive(): React.JSX.Element {
    * 首帧先拿 meta 骨架撑住排版，chunk 到了再补 Deco / Scene / lyric —— 本地读取 <30ms，
    * 入场动画本来就是 600ms 虚化，画面上看不到这次替换。
    */
-  const [def, setDef] = useState<ImmStyleDef>(() => styleDef(styleKey))
+  const [loadedDef, setDef] = useState<ImmStyleDef>(() => styleDef(styleKey))
+  // A different extension must never render with the newly selected style's settings.
+  const def = loadedDef.key === styleKey ? loadedDef : styleDef(styleKey)
   /**
    * v2.11.7：进全屏沉浸时把主界面队列收掉。
    * 以前可以先在主界面开队列再按 F 进来，结果两个 QueuePanel 实例同时在、两套
@@ -152,7 +157,7 @@ export default function Immersive(): React.JSX.Element {
   const setImmersive = usePlayer((s) => s.setImmersive)
   const mode = usePlayer((s) => s.immersive)
   const fullscreen = mode === 'fullscreen' || mode === 'expanded'
-  const setImmersiveStyle = usePlayer((s) => s.setImmersiveStyle)
+  const selectLyricsStyle = usePlayer((s) => s.selectLyricsStyle)
   const toggle = usePlayer((s) => s.toggle)
   const next = usePlayer((s) => s.next)
   const prev = usePlayer((s) => s.prev)
@@ -265,10 +270,6 @@ export default function Immersive(): React.JSX.Element {
     }
     return out
   }, [lyrics, active, textCfg.subHidden, textCfg.subRows])
-  /** 当前句的起止时间：用来把逐字点亮 [0,1] 拉满（Folia 同口径） */
-  const lineStart = lyrics[active]?.time ?? 0
-  const nextLineAt =
-    lyrics[active + 1]?.time ?? (duration > 0 ? duration : (lyrics[active]?.time ?? 0) + 4)
   /** 强度滑杆 → Folia 的三档动效（calm / normal / chaotic） */
   const band = bandOf(tuning.intensity)
   const vertical = Boolean(def.vertical)
@@ -285,6 +286,7 @@ export default function Immersive(): React.JSX.Element {
   useEffect(() => {
     const toggleLyrics = (e: KeyboardEvent): void => {
       const el = e.target instanceof HTMLElement ? e.target : null
+      if (el?.closest('dialog[open]')) return
       if (!shouldToggleLyrics(e, !!(el?.isContentEditable || el?.closest('input,textarea,select')))) return
       e.preventDefault()
       setCinema(value => !value)
@@ -294,19 +296,16 @@ export default function Immersive(): React.JSX.Element {
   }, [])
   useEffect(() => setCinema(false), [styleKey])
   const cineRef = useRef<HTMLDivElement>(null)
-  /**
-   * 三张面板互斥，一次只开一张 —— 对应 Folia 的图二图三图四：
-   *   space 全屏场景（关 / 影厅）
-   *   style 歌词样式（预览 + 网格 + 参数）
-   *   bg    背景类型（6 格 + 隐现子参数）
-   */
-  const [panel, setPanel] = useState<'none' | 'style'>('none')
-  /**
-   * v2.11.9：面板与队列都进统一浮层栈（overlayStack），Esc 只关最上面那一层。
-   * 之前 Esc 是「先收队列、再退沉浸」，样式面板开着时按 Esc 会直接把整个沉浸层退掉。
-   */
-  const panelOpen = panel !== 'none'
-  useOverlayLayer('imm-panel', panelOpen, () => setPanel('none'))
+  // 普通播放页和沉浸页共用同一个编辑器、预览时钟与设置。返回只退一层。
+  const [panel, setPanel] = useState<'none' | 'style'>(() => mode === 'editor' ? 'style' : 'none')
+  const panelOpen = panel === 'style'
+  const closePanel = (): void => {
+    if (mode === 'editor') {
+      setImmersive(false)
+      requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.np-fx-btn')?.focus({ preventScroll: true }))
+    } else setPanel('none')
+  }
+  useOverlayLayer('imm-panel', panelOpen, exitLyricsToHome)
   useOverlayLayer('imm-queue', queueOpen, () => setQueueOpen(false))
   // A single surface moves into the settings preview without starting a second video, frame or shader.
   const [backdrop] = useState(() => {
@@ -317,6 +316,17 @@ export default function Immersive(): React.JSX.Element {
   const dockBackdrop = useMemo(() => (node: HTMLDivElement | null) => {
     if (node) node.appendChild(backdrop)
   }, [backdrop])
+  // Keep the live renderer, its shadow root, clock and WebGL context when
+  // applying a preview. A sample or an ordinary-lyrics page owns no live canvas.
+  const [liveStage] = useState(() => document.createElement('div'))
+  const [livePreview, setLivePreview] = useState<PreviewScale | null>(null)
+  const dockStage = useCallback((node: HTMLDivElement | null) => {
+    if (node && node !== liveStage.parentNode) node.appendChild(liveStage)
+  }, [liveStage])
+  const dockPreview = useCallback((node: HTMLDivElement | null, scale: PreviewScale) => {
+    dockStage(node)
+    setLivePreview(node ? scale : null)
+  }, [dockStage])
   /** 窗口是否最大化：右上角那组窗口按钮里 □ / ⧉ 要跟着换图标 */
   const [winMax, setWinMax] = useState(false)
   useEffect(() => {
@@ -1035,7 +1045,7 @@ export default function Immersive(): React.JSX.Element {
 
         <div className="imm-top-left">
           <button className="imm-winbtn" onClick={() => setImmersive(leaveEffects(mode))}
-            title={fullscreen ? '返回（Esc）' : '返回播放页（Esc）'}
+            title={fullscreen ? '返回' : '返回普通歌词'}
             aria-label={fullscreen ? '返回' : '返回播放页'}>
             <IconBack size={17} />
           </button>
@@ -1170,17 +1180,20 @@ export default function Immersive(): React.JSX.Element {
         </section>
       )}
 
-      {original && !cinema && panel !== 'style' && (
+      {!panelOpen && <div className="anc-stage-dock" ref={dockStage} />}
+      {original && (panelOpen ? livePreview : !cinema) && createPortal(
         <div className="anc-stage-viewport" onDoubleClick={event => {
+          if (panelOpen) return
           if (!event.nativeEvent.composedPath().some(el => el instanceof Element &&
             el.matches('button,input,select,[role="slider"]'))) setImmersive(false)
         }}>
-          <StageBoundary mode={styleKey} fallback={lyrics[active]?.text || track?.title}>
-            <Suspense fallback={<div className="anc-stage-arriving">{lyrics[active]?.text || track?.title || '音乐播放中'}</div>}>
-              <OriginalStage {...original} />
+          {/* Only a style change gets a fresh renderer. Applying keeps the preview canvas and clock. */}
+          <StageBoundary key={styleKey} mode={styleKey} fallback={lyrics[active]?.text || track?.title}>
+            <Suspense fallback={panelOpen ? <PreviewLoading mode={styleKey} /> : <div className="anc-stage-arriving">{lyrics[active]?.text || track?.title || '音乐播放中'}</div>}>
+              <OriginalStage {...original} panelOpen={false} preview={panelOpen} previewScale={panelOpen ? livePreview ?? undefined : undefined} idle={panelOpen || idle} />
             </Suspense>
           </StageBoundary>
-        </div>
+        </div>, liveStage
       )}
       {!def.Scene && !FoliaStyle && !cinema && (
         <main className="imm-stage" data-folia="0" onDoubleClick={e => {
@@ -1249,23 +1262,28 @@ export default function Immersive(): React.JSX.Element {
 
       {!def.hideFoot && (
         <footer className="imm-foot">
-          <span className="imm-hint">F {fullscreen ? '退出全屏' : '全屏'} · Esc 返回 · Ctrl+L 滚动歌词</span>
+          <span className="imm-hint">F {fullscreen ? '退出全屏' : '全屏'} · Esc 返回首页 · Ctrl+L 滚动歌词</span>
           <span className="imm-count">{queue.length ? `${index + 1} / ${queue.length}` : ''}</span>
         </footer>
       )}
 
       {panel === 'style' && (
         <StylePanel
+          dockPreview={dockPreview}
           backdrop={backdrop}
           independent={independent}
           hasBackgroundImage={!!uploadedBg}
           current={styleKey}
+          loadingStyle={loadedDef.key !== styleKey && !FoliaStyle}
           quality={quality}
           order={STYLE_ORDER}
           label={STYLE_LABEL}
           swatch={STYLE_SWATCH}
-          onPick={(k) => setImmersiveStyle(k)}
-          onBack={() => setPanel('none')}
+          onPick={key => {
+            setCinema(false)
+            selectLyricsStyle({ lyricsView: 'effect', immersiveStyle: key })
+          }}
+          onBack={closePanel}
           playing={playing || pendingPlay}
           onTogglePlay={toggle}
           preview={{

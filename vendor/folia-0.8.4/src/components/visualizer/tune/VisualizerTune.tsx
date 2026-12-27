@@ -62,7 +62,8 @@ const VisualizerTune: React.FC<VisualizerSharedProps & TuneTuning> = (props) => 
             ? harmonyTop + 64 * (subtitleFontScale ?? 1)
             : 0);
     const quality = useLyricRenderQuality();
-    const renderScale = props.isPreviewMode ? 1 : quality.scale;
+    // Anc-music 2026-12-27: size the preview framebuffer to the visible editor.
+    const renderScale = props.isPreviewMode ? (props.previewScale ?? 1) : quality.scale;
     const latest = useRef<RuntimeProps>({ ...props, transparent, reserveTop, renderScale });
     latest.current = { ...props, transparent, reserveTop, renderScale };
 

@@ -1,24 +1,12 @@
 import type { ApiSessions } from './sessions'
 
-/**
- * 自建音乐服务器配置（v2.10.194）
- *
- * 和前面九个平台不同：Navidrome / Subsonic / AudioStation / Emby / Jellyfin
- * 不是「打开站方登录页 + cookie」这套，而是「填服务器地址 + 账号密码」，
- * 账号密码没法塞进 cookie 仓库，所以单独存一条 JSON。
- *
- * 存储仍然复用 ApiSessions（platforms-sessions.bin，safeStorage 加密），
- * 键名 `server:<platformId>`，值是一段 JSON 字符串 —— 这样明文密码不落盘。
- */
-export type ServerPlatformId = 'navidrome' | 'subsonic' | 'audiostation' | 'emby' | 'jellyfin'
+/** 自建服务器配置通过 ApiSessions 加密存储，键名为 server:<platformId>。 */
+export const SERVER_PLATFORMS = ['navidrome', 'emby', 'jellyfin'] as const
+export type ServerPlatformId = typeof SERVER_PLATFORMS[number]
 
-export const SERVER_PLATFORMS: ServerPlatformId[] = [
-  'navidrome',
-  'subsonic',
-  'audiostation',
-  'emby',
-  'jellyfin'
-]
+/** 旧版账号留在加密存储中，读取和修改时只接受当前支持的音源。 */
+export const isServerPlatform = (id: string): id is ServerPlatformId =>
+  (SERVER_PLATFORMS as readonly string[]).includes(id)
 
 export interface ServerConfig {
   /** 平台 id（由 getServer 自动补上） */
@@ -27,7 +15,7 @@ export interface ServerConfig {
   baseUrl: string
   username: string
   password: string
-  /** Emby/Jellyfin 的 AccessToken、群晖 AudioStation 的 sid */
+  /** Emby/Jellyfin 的 AccessToken */
   token?: string
   /** Emby/Jellyfin 的 UserId */
   userId?: string
@@ -52,7 +40,7 @@ export function normBase(raw: string): string {
   try {
     const url = new URL(s)
     if (url.username || url.password || !url.hostname) return ''
-    const path = url.pathname.replace(/\/+$/, '').replace(/\/(?:rest|webapi|web\/index\.html)$/i, '')
+    const path = url.pathname.replace(/\/+$/, '').replace(/\/(?:rest|web\/index\.html)$/i, '')
     return url.origin + path
   } catch {
     return ''
@@ -70,7 +58,7 @@ export function hostOf(baseUrl: string): string {
 }
 
 export function getServer(id: string): ServerConfig | null {
-  if (!bag) return null
+  if (!bag || !isServerPlatform(id)) return null
   const raw = bag.get(keyOf(id))
   if (!raw) return null
   try {
@@ -92,7 +80,7 @@ export function getServer(id: string): ServerConfig | null {
 }
 
 export function saveServer(id: string, cfg: Omit<ServerConfig, 'id'>): ServerConfig | null {
-  if (!bag) return null
+  if (!bag || !isServerPlatform(id)) return null
   const baseUrl = normBase(cfg.baseUrl)
   if (!baseUrl) return null
   const next: ServerConfig = {
@@ -108,7 +96,7 @@ export function saveServer(id: string, cfg: Omit<ServerConfig, 'id'>): ServerCon
   return next
 }
 
-/** 登录后缓存 token / sid，不改地址与密码 */
+/** 登录后缓存 token，不改地址与密码 */
 export function sameAccount(a: ServerConfig, b: ServerConfig): boolean {
   return a.baseUrl === b.baseUrl && a.username === b.username && a.password === b.password
 }
@@ -151,11 +139,11 @@ export async function refreshSession(
 }
 
 export function clearServer(id: string): void {
-  if (!bag) return
+  if (!bag || !isServerPlatform(id)) return
   bag.clear(keyOf(id))
 }
 
-/** 改了地址或账号之后，之前缓存的 token / sid 必须作废，下次请求重新登录 */
+/** 改了地址或账号之后，之前缓存的 token 必须作废，下次请求重新登录 */
 export function resetServerAuth(id: string): void {
   if (!bag) return
   const cur = getServer(id)

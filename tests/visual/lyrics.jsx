@@ -26,7 +26,7 @@ window.fn = {
   monetImage: {onChanged: () => () => {}, get: async () => null},
   wallpaper: {library: async () => ({ok:true, items:[], currentId:null, base:null})},
   imageDataUrl: fetchArt,
-  patchConfig: async () => ({}),
+  patchConfig: async patch => ({ok:true,data:patch}),
   deskLyric: {
     isOpen: async () => false, onOpen: () => () => {}, toggle: async () => true
   },
@@ -131,9 +131,21 @@ async function run() {
     const {motionChecks}=await import('./motion.jsx')
     return motionChecks({root,usePlayer,settle,lines,queue})
   }
+  if (config.get('samples') === 'frost') {
+    const {testFrost} = await import('./frost.jsx')
+    return testFrost({root, settle})
+  }
   if (config.get('samples') === 'transport') {
     const {testNowPlayingControls}=await import('./nowPlayingControls.jsx')
     return testNowPlayingControls({root,usePlayer,settle,tick})
+  }
+  const {useLyricsEscape}=await import('../../src/renderer/src/hooks/useLyricsEscape')
+  const { default: PlayerBar } = await import('../../src/renderer/src/components/PlayerBar')
+  function PlayerWithEditor({Player}) {
+    useLyricsEscape()
+    const showLyrics=usePlayer(s=>s.showLyrics)
+    const mode = usePlayer(s => s.immersive)
+    return <div className="app">{mode ? <Immersive/> : showLyrics ? <Player/> : <><main data-home style={{flex:1}}/><PlayerBar/></>}</div>
   }
   if (config.get('samples') === 'showcase') {
     const {default:NowPlaying} = await import('../../src/renderer/src/components/NowPlaying')
@@ -146,7 +158,7 @@ async function run() {
     const currentTime = lyrics[Math.min(lyrics.length-1,Math.floor(lyrics.length*.4))].time + .85
     usePlayer.setState({immersive:false,showLyrics:true,playing:true,mode:'repeat-all',queue:list,index,
       playOrder:list.map((_,i)=>i),lyrics,currentTime,duration:list[index].duration})
-    root.render(<div className="app"><NowPlaying /></div>)
+    root.render(<PlayerWithEditor Player={NowPlaying} />)
     for (const kind of ['vinyl','aurora','prism','sleeve','mist','spectrum','fluid','echo']) {
       usePlayer.setState(s=>({config:{...s.config,nowPlayingStyle:kind}}))
       await settle(1000)
@@ -162,10 +174,11 @@ async function run() {
     usePlayer.setState({playing:false})
     document.querySelector('.np-fx-btn').click()
     await settle(950)
-    const b = document.querySelector('.np-fx-chip[data-key="mist"]').getBoundingClientRect()
-    await window.fixture.pointer('hover',b.x+b.width/2,b.y+b.height/2)
+    document.querySelector('.style-modes button:last-child').click()
+    await settle(120)
+    document.querySelector('.record-choices-list [data-key="mist"]').click()
     await settle(850)
-    if(!document.querySelector('.np-fx-chip[data-key="mist"] .record-stage[data-running="1"]') || document.querySelector('.np-fx-zoom')) throw Error('Expected inline preview')
+    if(!document.querySelector('.record-large-preview .record-stage[data-running="1"]')) throw Error('Expected large preview')
     await window.fixture.frame('menu-showcase',{issues:[]})
     return
   }
@@ -257,7 +270,6 @@ async function run() {
     const { testControls } = await import('./controls.jsx')
     const { default: TrackInfoDialog } = await import('../../src/renderer/src/components/TrackInfoDialog')
     const { default: TrackContextMenu } = await import('../../src/renderer/src/components/TrackContextMenu')
-    const { default: PlayerBar } = await import('../../src/renderer/src/components/PlayerBar')
     const { default: QueuePanel } = await import('../../src/renderer/src/components/QueuePanel')
     usePlayer.setState({ immersiveStyle:'tempera', currentTime:13.6, playing:false })
     root.render(<div className="app"><Immersive /><TrackContextMenu /><TrackInfoDialog /></div>)
@@ -297,11 +309,14 @@ async function run() {
     return
   }
   if (config.get('menu') === '1') {
+    const {scheduleShaderWarmup}=await import('../../src/renderer/stage/warmShaders')
+    window.fn.app={...window.fn.app,gpuInfo: async()=>({accelerated:true})}
+    const cancelWarmup=scheduleShaderWarmup()
     // Use the actual regular player's menu to exercise every button, including the
     // two distinct "aurora" entries on the page and effect style lists.
     const { default: NowPlaying } = await import('../../src/renderer/src/components/NowPlaying')
     usePlayer.setState({ immersive: false, showLyrics:true, playing:false, currentTime:13.6 })
-    root.render(<div className="app"><NowPlaying /></div>)
+    root.render(<PlayerWithEditor Player={NowPlaying} />)
     for (let i=0; i<25 && !document.querySelector('.np-fx-btn'); i++) await tick()
     const current = document.querySelector('.lrc-line.active')
     if (!current) throw Error('No active ordinary lyric')
@@ -313,22 +328,8 @@ async function run() {
     if (document.activeElement !== current) throw Error('Keyboard seek lost its focus')
     current.blur()
     const {testPicker}=await import('./stylePicker.jsx')
-    await testPicker({usePlayer,settle,frame,keys})
-    for (const key of keys) {
-      document.querySelector('.np-fx-btn').click()
-      await tick()
-      const chip = document.querySelector('.np-fx-group[data-group="imm"] .np-fx-chip[data-key="' + key + '"]')
-      if (!chip) throw Error('Missing style card ' + key)
-      chip.click()
-      await tick()
-      const state = usePlayer.getState()
-      if (state.immersiveStyle !== key || state.immersive !== 'window' || state.showLyrics || windowChanges) {
-        throw Error('Unexpected selection or window state after ' + key)
-      }
-      state.setImmersive(false)
-      if (!usePlayer.getState().showLyrics) throw Error('Should return to the original player')
-      await tick()
-    }
+    try { await testPicker({usePlayer,settle,frame,keys}) } finally { cancelWarmup() }
+    if (windowChanges) throw Error('Editor changed fullscreen state')
     await window.fixture.frame('menu-checked',{ cards:keys, windowChanges, issues:[] })
     return
   }
@@ -397,7 +398,7 @@ async function run() {
         ...tunings, [key]: {...tunings[key], presentation:display}
       } })
       if (first) {
-        usePlayer.getState().setImmersiveStyle(key)
+        usePlayer.getState().selectLyricsStyle({ lyricsView:'effect', immersiveStyle:key })
         if (!sequence || keys[0] === key) root.render(<div className="app"><Immersive /></div>)
       }
       const native = !['rings','bravais','aurora'].includes(key)

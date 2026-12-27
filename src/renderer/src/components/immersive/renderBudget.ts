@@ -4,6 +4,14 @@ export type RenderScale = .5 | .75 | 1 | 1.5 | 2
 export type RequestedScale = 'hd' | RenderScale
 export const LEVEL_LABELS = ['完整效果', '精简装饰', '减轻渲染', '流畅优先'] as const
 
+// The preview lays out text on a virtual stage and scales it down in CSS.
+// Round UP to a supported shader resolution so we still cover every visible pixel.
+export type PreviewScale = .5 | .75 | 1
+export function previewRenderScale(zoom: number): PreviewScale {
+  if (!(zoom > 0)) return 1
+  return zoom <= .5 ? .5 : zoom <= .75 ? .75 : 1
+}
+
 /** Avoid making a 4K display draw an 8K framebuffer by default. This input is
  * the physical pixel count, including Windows scaling and Electron zoom. */
 export function hdScale(width: number, height: number, dpr: number): RenderScale {

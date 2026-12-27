@@ -178,7 +178,6 @@ button:focus-visible, [role="slider"]:focus-visible { outline: 2px solid var(--t
 .app:has(> .nowplaying) > .queue-backdrop {z-index:51}
 .app:has(> .nowplaying) > .player {z-index:52}
 .app:has(> .nowplaying) > .queue {z-index:53}
-.app > .nowplaying:has(.np-fx.open) {z-index:54}
 .app:has(> .nowplaying) > .player .slider {touch-action:none}
 /* 保留轨道位置，上下各多 4px 可拖动范围，不挡住上方按钮。 */
 .app:has(> .nowplaying) > .player .progress-row .slider {height:20px;bottom:-5px}

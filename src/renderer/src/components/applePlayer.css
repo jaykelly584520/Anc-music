@@ -53,6 +53,12 @@
 .apple-panel .win-controls button { color:#cccdd9; }
 .apple-slot { flex:1; min-height:0; display:grid; place-items:center; }
 .apple-failure,.apple-loading { display:grid; justify-items:center; gap:12px; font-size:13px; color:#babac6; }
+.apple-loading button { padding: 7px 13px; border-radius: 16px; background: #ffffff12; margin: 0 4px; color: inherit; cursor:pointer }
+.apple-loading button:hover { background: #ffffff22 }
+.apple-mini.apple-track-error { color:#dddde5; padding:3px 7px; max-width:calc(100vw - 250px) }
+.apple-mini.apple-track-error > span { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis }
+.apple-mini.apple-track-error > svg { color: #ff637e; flex-shrink:0 }
+.apple-mini.apple-track-error > button { color: #ff9baa }
 .apple-failure strong { font-size:17px; color:#f9f9fb; }
 .apple-failure button { margin:8px 4px 0; padding:0 15px; }
 .apple-mini {

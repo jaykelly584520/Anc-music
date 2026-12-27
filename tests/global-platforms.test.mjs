@@ -1,13 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { appleAlbumTracks, appleHome, appleSearch, appleStream } from '../src/main/platforms/api/apple.ts'
+import { appleAlbumMeta, appleAlbumTracks, appleHome, appleSearch, appleStream } from '../src/main/platforms/api/apple.ts'
 import { appleProbe, spotifyProbe } from '../src/main/platforms/globalProfiles.ts'
 
 test('Apple 榜单与用户选择的官方播放地区一致，只接受支持的地区', async t => {
   const regions=[]
   t.mock.method(globalThis, 'fetch', async url => {
-    regions.push(new URL(url).pathname.split('/')[3])
-    return Response.json({feed:{results:[]}})
+    const path = new URL(url)
+    assert.equal(path.hostname, 'rss.marketingtools.apple.com')
+    regions.push(path.pathname.split('/')[3])
+    return Response.json({feed:{results:[{id:12,name:'榜单'}]}})
   })
   await appleHome()
   await appleHome('tw')
@@ -115,4 +117,76 @@ test('Spotify 账号和会员状态保留在官方会话，Anc 不提取网页�
   const session = {fetch:async () => { reads++; throw Error('unexpected request') }}
   assert.equal(await spotifyProbe(session), null)
   assert.equal(reads,0)
+})
+
+test('Apple 同地区歌曲榜为空时重试小榜，专辑榜无需重取', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    const path = new URL(url).pathname
+    calls.push(path)
+    return Response.json({feed:{results: path.endsWith('/50/songs.json') ? [] : [{ id: '912', name: '榜单' }]}})
+  })
+  const data = await appleHome('cn')
+  assert.equal(data.songs.length, 1)
+  assert.equal(data.albums.length, 1)
+  assert.equal(calls.length, 3)
+  assert.ok(calls.every(path => path.includes('/cn/')))
+  assert.ok(calls.includes('/api/v2/cn/music/most-played/20/songs.json'))
+})
+
+test('Apple 中国大陆搜索仅对空分类补充台湾目录，限流时保留其他结果并明确提示', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    const query = new URL(url).searchParams
+    const region = query.get('country')
+    const kind = query.get('entity')
+    calls.push(region + '/' + kind)
+    if (kind === 'album') return Response.json({results:[{collectionId:5, collectionName:'专辑'}]})
+    if (query.get('term') === 'busy') return Response.json({}, {status:429})
+    return Response.json({results: region === 'cn' ? [] : [{trackId:6,trackName:'曲目'}]})
+  })
+  const result = await appleSearch('曲目', 'cn')
+  assert.deepEqual(calls, ['cn/song','cn/album','tw/song'])
+  assert.equal(result.tracks[0].id, '6')
+  assert.match(result.catalogNote, /台湾/)
+  const limited = await appleSearch('busy', 'cn')
+  assert.match(limited.trackError, /频繁/)
+  assert.equal(limited.albums.length, 1)
+  assert.equal(calls.length, 5)
+})
+
+test('Apple 专辑头与曲目共享请求，补齐同地区同专辑的公开曲目，忽略非歌曲与异站链接', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push(url)
+    assert.equal(init.credentials, 'omit')
+    if (url.includes('/lookup')) {
+      assert.equal(new URL(url).searchParams.get('country'), 'cn')
+      return Response.json({results:[{wrapperType:'collection',collectionId:97,collectionName:'专辑',trackCount:1}]})
+    }
+    assert.equal(url, 'https://music.apple.com/cn/album/97')
+    const one = { '@type':'MusicRecording', name:'歌曲', url:'https://music.apple.com/cn/song/title/98', duration:'PT3M12S' }
+    const info = { '@type':'MusicAlbum', url:'https://music.apple.com/cn/album/name/97', name:'专辑',
+      byArtist:[{name:'歌手'}], tracks:[one,one,{...one,url:'https://example.com/cn/song/title/99'},{...one,'@type':'VideoObject'}] }
+    return new Response('<script type="application/ld+json">'+JSON.stringify(info)+'</script>')
+  })
+  const [meta, list] = await Promise.all([appleAlbumMeta('97','cn'),appleAlbumTracks('97','cn')])
+  assert.equal(calls.length, 2)
+  assert.equal(meta.count, 1)
+  assert.deepEqual(list.tracks.map(t => [t.id,t.albumId,t.fullDurationMs]), [['98','97',192000]])
+  assert.equal(list.tracks[0].url, undefined)
+})
+
+test('Apple 切换音源只读歌曲榜，专辑榜慢也不会卡住歌曲', async t => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    calls.push(new URL(url).pathname.split('/').at(-1))
+    return Response.json({feed:{results:[{ id: '912', name: '榜单' }]}})
+  })
+  const songs = await appleHome('cn','songs')
+  assert.equal(songs.songs.length, 1)
+  assert.deepEqual(calls, ['songs.json'])
+  const albums = await appleHome('cn','albums')
+  assert.equal(albums.albums.length, 1)
+  assert.deepEqual(calls, ['songs.json','albums.json'])
 })

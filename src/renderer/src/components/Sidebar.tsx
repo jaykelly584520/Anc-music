@@ -4,6 +4,7 @@ import type { Route } from '../types'
 import logoMark from '../assets/logo-mark.png'
 import logoSign from '../assets/logo-sign.png'
 import { useUpdateBadge } from '../updates'
+import { StudioCredit } from './StudioCredit'
 import {
   IconAlbum,
   IconArtist,
@@ -52,6 +53,12 @@ export default function Sidebar(): React.JSX.Element {
   const available = useUpdateBadge()
   const source = usePlayer(s => s.source)
   const isNas = source === 'fnos'
+  const navLabel = (key: string, label: string) => {
+    if (source === 'apple' && key === 'songs') return '歌曲榜'
+    if (source === 'apple' && key === 'albums') return '专辑榜'
+    if (source === 'qishui' && key === 'playlists') return '歌单与电台'
+    return label
+  }
   const navigate = usePlayer((s) => s.navigate)
   const [collapsed, setCollapsed] = useState(false)
 
@@ -101,10 +108,10 @@ export default function Sidebar(): React.JSX.Element {
           key={item.key}
           className={`nav-item${route.name === item.key || ACTIVE_PARENT[route.name] === item.key ? ' active' : ''}`}
           onClick={() => go(item.route)}
-          title={item.label}
+          title={navLabel(item.key, item.label)}
         >
           <span className="ico">{item.icon}</span>
-          <span className="label">{source === 'qishui' && item.key === 'playlists' ? '歌单与电台' : item.label}</span>
+          <span className="label">{navLabel(item.key, item.label)}</span>
         </button>
       ))}
       </nav>
@@ -117,7 +124,7 @@ export default function Sidebar(): React.JSX.Element {
           <span className="label">设置</span>
           {available && <span className="update-dot" aria-label="有可用更新" />}
         </button>
-        <div className="copyright">© 有朝｜設計事務所</div>
+        <StudioCredit />
       </div>
     </aside>
   )

@@ -41,17 +41,17 @@ test.beforeEach(async()=>{
   state.nasRev++
   writes=[]
   service.favorites=async()=>ok({tracks:[]})
-  service.setFavorite=async (platform,id,liked,scope,playlist)=>{
-    writes.push({platform,id,liked,scope,playlist})
+  service.setFavorite=async (platform,id,liked,scope,metadata)=>{
+    writes.push({platform,id,liked,scope,metadata})
     return ok({id,liked})
   }
   await signIn('qishui','setup'+state.nasRev)
 })
 test('全部原生账号音源都有读写通道，网页播放器与本地文件不冒充账号',()=>{
-  for (const src of ['fnos','qishui','netease','qq','kugou','emby','jellyfin','navidrome','subsonic','audiostation']) {
+  for (const src of ['fnos','qishui','netease','qq','kugou','emby','jellyfin','navidrome']) {
     assert.equal(fav.supportsAccount(src),true,src)
   }
-  for (const src of ['apple','spotify','ytmusic','bodian','local','unknown']) assert.equal(fav.supportsAccount(src),false)
+  for (const src of ['apple','spotify','ytmusic','bodian','local','unknown','subsonic','audiostation']) assert.equal(fav.supportsAccount(src),false)
 })
 test('登录后拉取多页红心并去重，同来源所有曲目副本共用状态，点击双向写入', async()=>{
   const first=track('qishui','11')
@@ -178,20 +178,12 @@ test('飞牛取消同步更新队列的所有副本，旧列表的 isFavorite �
   assert.equal(liked(row),false)
   assert.ok(state.queue.every(t=>!t.isFavorite))
 })
-test('群晖无歌单不会写，绑定后随账号发送歌单编号，解绑后不再显示旧列表',async()=>{
-  setSource('audiostation')
-  await signIn('audiostation','nas-a')
-  const row=track('audiostation','music_5')
-  await assert.rejects(fav.toggleHeart(row),/个人歌单/)
-  assert.equal(state.route.name,'favorites')
-  assert.equal(writes.length,0)
-  fav.choosePlaylist('playlist_personal_normal/1')
-  await fav.syncFavorites('audiostation')
+test('酷狗添加喜欢时传递歌曲名和专辑编号',async()=>{
+  setSource('kugou')
+  await signIn('kugou','kg-a')
+  const row=toTrack({...data('kugou','AF'.repeat(16)),albumId:'307'})
   await fav.toggleHeart(row)
-  assert.equal(writes[0].playlist,'playlist_personal_normal/1')
-  assert.ok(liked(row))
-  fav.choosePlaylist('')
-  assert.equal(liked(row),false)
+  assert.deepEqual(writes[0].metadata,{title:row.title,albumId:'307'})
 })
 test('收藏本地快照不存文件、播放链接、私有封面参数或服务器地址',()=>{
   const row=track('qishui')
@@ -201,7 +193,7 @@ test('收藏本地快照不存文件、播放链接、私有封面参数或服�
   assert.equal(storedLikes(raw,'qishui')[0].coverId,'https://img.example/a.png')
   assert.deepEqual(storedLikes(raw,'qq'),[])
   assert.deepEqual(storedLikes('{bad','qishui'),[])
-  for(const platform of ['emby','jellyfin','audiostation','subsonic','navidrome']){
+  for(const platform of ['emby','jellyfin','navidrome']){
     const entry={...track(platform,'12'),coverId:'https://private.example/image?key=secret'}
     assert.doesNotMatch(JSON.stringify(savedTrack(entry,platform)),/private|secret/)
   }

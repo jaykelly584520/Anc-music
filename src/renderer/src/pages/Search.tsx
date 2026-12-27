@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api } from '../api'
+import { api, resetLibraryCache } from '../api'
 import { openAppleMusic } from '../applePlayback'
 import CardGrid from '../components/CardGrid'
 import TrackList from '../components/TrackList'
@@ -11,6 +11,8 @@ import { IconSearch } from '../components/Icons'
 type Tab = 'tracks' | 'albums' | 'artists' | 'playlists'
 
 interface Result {
+  note?: string
+  warning?: string
   tracks: Track[]
   albums: Album[]
   artists: Artist[]
@@ -55,6 +57,11 @@ export default function Search(): React.JSX.Element {
   const [data, setData] = useState<Result | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  const retry = <button className="section-more" onClick={() => {
+    resetLibraryCache()
+    setAttempt(n => n + 1)
+  }}>重新加载</button>
 
   useEffect(() => {
     inputRef.current?.focus()
@@ -74,13 +81,14 @@ export default function Search(): React.JSX.Element {
 
   useEffect(() => {
     setError('')
+    setTab(null)
     if (!debounced) {
       setData(null)
       setLoading(false)
       return
     }
     const key = `${source}|${nasRev}|${debounced}`
-    const cached = searchCache.get(key)
+    const cached = source === 'apple' ? undefined : searchCache.get(key)
     if (cached) {
       setData(cached)
       setLoading(false)
@@ -91,6 +99,12 @@ export default function Search(): React.JSX.Element {
     setLoading(true)
 
     const run = async (): Promise<Result> => {
+      // Apple 目录已在 API 层按地区和关键词短时复用，不要把空结果或部分失败缓存到会话结束。
+      if (source === 'apple') {
+        const page = await api.appleSearch(debounced)
+        return { tracks: page.tracks.list, albums: page.albums.list, artists: [], playlists: [],
+          note: page.catalogNote, warning: page.trackError || page.albumError }
+      }
       // 同一轮请求在切换音源前一并发出，避免前一首歌的搜索词被带到新音源。
       const tracks = api.searchTracks(debounced).then((page) => {
         if (alive && page.list.length) {
@@ -137,7 +151,7 @@ export default function Search(): React.JSX.Element {
     return () => {
       alive = false
     }
-  }, [debounced, nasRev, source])
+  }, [debounced, nasRev, source, attempt])
 
   const counts = {
     tracks: data?.tracks.length ?? 0,
@@ -189,7 +203,14 @@ export default function Search(): React.JSX.Element {
         </div>
       )}
 
-      {debounced && !loading && total === 0 && <div className="empty">{error || `没有找到与「${debounced}」相关的内容`}</div>}
+      {debounced && !loading && total === 0 && <div className="empty">
+        {error || data?.warning || '没有找到与「' + debounced + '」相关的内容'} {(error || source === 'apple') && retry}
+      </div>}
+
+      {debounced && !loading && total > 0 && data?.warning && <div className="section-head" role="status">
+        {data.warning}{retry}
+      </div>}
+      {debounced && !loading && total > 0 && data?.note && <div className="page-desc">{data.note}</div>}
 
       {debounced && total > 0 && (
         <>

@@ -16,6 +16,9 @@ export function applePlayerTarget(raw?: string): string {
   if (!isAppleMusicPage(raw)) throw new Error('无效的 Apple Music 链接')
   const u = new URL(raw)
   if (/^\/(cn|tw)\/(?:song\/[1-9]\d*|library\/songs|login|)$/.test(u.pathname)) return MUSIC + u.pathname
+  if (/^\/(cn|tw)\/library\/playlists$/.test(u.pathname) ||
+      /^\/(cn|tw)\/(?:library\/)?playlist\/(?:p|pl)\.[A-Za-z0-9][A-Za-z0-9_-]{0,119}$/.test(u.pathname))
+    return MUSIC + u.pathname
   const album = /^\/(cn|tw)\/album\/(\d+)$/.exec(u.pathname)
   const track = u.searchParams.get('i')
   if (album && track === null && /^[1-9]\d*$/.test(album[2])) return MUSIC + u.pathname

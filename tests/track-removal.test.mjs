@@ -6,7 +6,7 @@ import { filterPlaybackQueue } from '../src/renderer/src/logoutQueue.ts'
 const nas = { guid:'track_01', title:'a' }
 const local = { guid:'local:123', localPath:'demo.flac' }
 const platforms = ['qishui','netease','kugou','qq','apple','spotify',
-  'navidrome','subsonic','audiostation','emby','jellyfin']
+  'navidrome','emby','jellyfin']
 const plan=(track,queue,source='fnos',index=0)=>removalFor({track,index,fromQueue:true},queue,source)
 test('NAS file operations require the NAS library and a NAS track', () => {
   assert.equal(plan(nas,[]).kind,'nas')
@@ -28,6 +28,12 @@ test('read-only platforms never request server deletion, including mixed queues 
     assert.equal(removalFor({track,index:3},[track,track],p).kind,'unavailable')
     assert.equal(removalFor({track,index:3},[nas,track],p).position,1)
     assert.equal(plan(track,[track,nas,track],p,2).position,2)
+  }
+})
+test('retired server entries cannot delete local or NAS tracks', () => {
+  for (const id of ['subsonic', 'audiostation']) {
+    const track = {guid:'pl:' + id + ':t:23', sourcePlatform:id}
+    assert.ok(!['local','nas'].includes(plan(track,[track],'fnos').kind))
   }
 })
 test('remap exact playback positions, keep shuffle, advance correctly and empty the last slot',()=>{

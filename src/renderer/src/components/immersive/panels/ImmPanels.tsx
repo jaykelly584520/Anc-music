@@ -1,5 +1,11 @@
 import type { ReactNode } from 'react'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { recordStyle, RECORD_STYLES } from '../../../../../shared/recordStyles'
+import { PagePreview } from '../../RecordStage'
+import { StudioCredit } from '../../StudioCredit'
+import { useRecordArt } from '../../useRecordArt'
+import '../../stylePicker.css'
+import { lazy, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { LrcLine } from '../../../types'
 import { SungText } from '../../SungText'
 import {
@@ -11,7 +17,7 @@ import {
   type ImmText,
   usePlayer
 } from '../../../store'
-import { paramsOf, type StyleParam } from '../styleParams'
+import { paramsOf } from '../styleParams'
 import { FoliumParamFields } from '../folium/ParamFields'
 import { resetVisualizer, patchVisualizer, useVisualizerValues } from '../folium/visualizerStore'
 import { visualizerSchema } from '../folium/visualizerSchemas'
@@ -19,11 +25,13 @@ import { bgSchemaOf } from '../folium/backgrounds'
 import { WallpaperGrid, useWallpaperLibrary } from '../WallpaperBg'
 import { desktopWallpaper } from '../wallpaperSelection'
 import { BackgroundPicture, EmbeddedBackgrounds } from './BackgroundEditors'
-import StagePreview, { type ExtensionPreview } from '../StagePreview'
+import PreviewLoading from '../PreviewLoading'
+import StagePreview, { type DockPreview, type ExtensionPreview } from '../StagePreview'
 import { StageBoundary } from '../StageBoundary'
 import type { OriginalStageProps } from '../../../../stage/OriginalStage'
 import { LEVEL_LABELS } from '../renderBudget'
 import { SPACE_LABEL } from '../registry'
+import { exitLyricsToHome } from '../../../hooks/useLyricsEscape'
 import { STYLE_PREVIEW } from '../../immSwatch'
 const OriginalPanel = lazy(() => import('../../../../stage/OriginalPanel.jsx'))
 
@@ -41,12 +49,14 @@ const OriginalPanel = lazy(() => import('../../../../stage/OriginalPanel.jsx'))
 /** 面板外壳：一条返回条 + 内容区 */
 export function PanelShell({
   title,
+  heading,
   onBack,
   children,
   wide,
   extra
 }: {
   title: string
+  heading?: ReactNode
   onBack: () => void
   children: ReactNode
   wide?: boolean
@@ -63,7 +73,7 @@ export function PanelShell({
   }, [])
   return (
     <dialog ref={layer} className="imm-panel-scrim" aria-label={title}
-      onCancel={e => { e.preventDefault(); onBack() }}
+      onCancel={e => { e.preventDefault(); exitLyricsToHome() }}
       onPointerDownCapture={e => { startedInside.current = e.target !== e.currentTarget }}
       onClick={e => {
         if (e.target === e.currentTarget && !startedInside.current) onBack()
@@ -76,7 +86,7 @@ export function PanelShell({
               <path d="M14.6 5.4 8 12l6.6 6.6" strokeWidth="1.8" fill="none" strokeLinecap="round" />
             </svg>
           </button>
-          <span className="imm-pn-title">{title}</span>
+          {heading ?? <span className="imm-pn-title">{title}</span>}
           {extra ? <div className="imm-pn-extra">{extra}</div> : null}
         </div>
         {children}
@@ -141,53 +151,6 @@ function Toggle({
   )
 }
 
-/** 参数滑杆行：标签 + 滑杆 + 当前值；单位默认 x，像素/百分比行按 Folia 面板写实 */
-function SliderRow({
-  label,
-  value,
-  min,
-  max,
-  step,
-  unit = '',
-  onChange
-}: {
-  label: string
-  value: number
-  min: number
-  max: number
-  step: number
-  unit?: string
-  onChange: (v: number) => void
-}): React.JSX.Element {
-  return (
-    <label className="imm-pn-param">
-      <span className="imm-pn-param-label">
-        {label}
-        <i className="imm-pn-param-val">
-          {value.toFixed(2)}
-          {unit}
-        </i>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        aria-label={label}
-      />
-    </label>
-  )
-}
-
-/* ============================== 歌词样式 ============================== */
-
-/**
- * Folia 的「歌词动画」页签：这一页不是一列通用滑杆，而是按当前档位换一整套
- * 分组（绘光：光 / 氛围 / 歌词 / 主题 / 性能；凝彩：色彩 / 字形 / 后处理 / 画布图片……）。
- * 参数表在 immersive/styleParams.ts，这一层只负责画。
- */
 const TABS = [
   { key: 'lyrics', label: '歌词动画' },
   { key: 'bg', label: '背景' },
@@ -205,98 +168,6 @@ const FACE_PREVIEW: Record<string, string> = {
   mono: '"JetBrains Mono", "Sarasa Mono SC", "Consolas", monospace',
   custom: '"Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif'
 }
-
-/** 这些变量在 styles.css 里真有消费者；不在表里的一律置灰，不做「调了没反应」 */
-const WIRED = new Set(['ly-glow', 'ly-unlit', 'ly-decay', 'imm-vignette', 'imm-dark', 'imm-grain'])
-
-/**
- * v2.10.84：WebGL 后处理管线真吃的参数（按参数 key 判，不按 CSS 变量）。
- * 这一层的意义就是把 Folia 那些「本来置灰」的后处理项接上真像素。
- */
-const GL_KEYS = new Set([
-  'blur',
-  'backdropBlur',
-  'dof',
-  'depthStrength',
-  'tiltShift',
-  'sat',
-  'grayscale',
-  'contrast',
-  'viewZoom',
-  'drift',
-  'audio',
-  'overlay'
-])
-
-function ParamRow({
-  styleKey,
-  p
-}: {
-  styleKey: ImmStyleKey
-  p: StyleParam
-}): React.JSX.Element {
-  const params = usePlayer((s) => s.immersiveParams)
-  const setParam = usePlayer((s) => s.setImmersiveParam)
-  const raw = params[`${styleKey}.${p.key}`] ?? p.def
-  const cssWired = Boolean(p.v && WIRED.has(p.v))
-  const dead = !cssWired && !GL_KEYS.has(p.key)
-
-  if (p.kind === 'toggle') {
-    const on = Boolean(raw)
-    return (
-      <div className="imm-pn-row" data-dead={dead ? 1 : 0} title={dead ? p.inert ?? NO_WIRED : p.hint}>
-        <span className="imm-pn-row-label">{p.label}</span>
-        <Toggle on={on} compact onChange={(v) => !dead && setParam(`${styleKey}.${p.key}`, v)} />
-      </div>
-    )
-  }
-
-  if (p.kind === 'choice') {
-    const cur = String(raw)
-    const opts = p.choices ?? []
-    return (
-      <div className="imm-pn-row" data-dead={dead ? 1 : 0} data-stack={opts.length > 3 ? 1 : 0} title={dead ? p.inert ?? NO_WIRED : p.hint}>
-        <span className="imm-pn-row-label">{p.label}</span>
-        <select
-          className="imm-pn-select"
-          value={cur}
-          disabled={dead}
-          onChange={(e) => setParam(`${styleKey}.${p.key}`, e.target.value)}
-          aria-label={p.label}
-        >
-          {opts.map((o) => (
-            <option key={o.key} value={o.key}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-      </div>
-    )
-  }
-
-  const num = typeof raw === 'number' ? raw : Number(raw)
-  const digits = p.digits ?? 2
-  return (
-    <div className="imm-pn-row" data-dead={dead ? 1 : 0} data-stack={1} title={dead ? p.inert ?? NO_WIRED : p.hint}>
-      <span className="imm-pn-row-label">
-        {p.label}
-        <i className="imm-pn-row-val">{num.toFixed(digits)}</i>
-      </span>
-      <input
-        type="range"
-        min={p.min ?? 0}
-        max={p.max ?? 1}
-        step={p.step ?? 0.01}
-        value={num}
-        disabled={dead}
-        onChange={(e) => !dead && setParam(`${styleKey}.${p.key}`, Number(e.target.value))}
-        aria-label={p.label}
-      />
-    </div>
-  )
-}
-
-const NO_WIRED = '这一项在 Folia 走的是 WebGL 渲染管线（纹理解析 / 后处理 / 景深），Anc 是 CSS/DOM 渲染，没有对应的层'
 
 /** 背景页签的滑杆：只在当前档真带这个参数时才画 */
 function BgParamRow({
@@ -333,7 +204,26 @@ function BgParamRow({
   )
 }
 
-/** 图三：左预览 + 样式网格，右参数页签（Folia 的双栏） */
+function RecordChoices(): React.JSX.Element {
+  const choice = usePlayer(s => recordStyle(s.config.nowPlayingStyle))
+  const select = usePlayer(s => s.selectLyricsStyle)
+  const art = useRecordArt()
+  return <div className="imm-pn-style record-choices">
+    <div className="record-large-preview">
+      <PagePreview kind={choice} {...art} demonstrate />
+    </div>
+    <div className="record-choices-list" role="group" aria-label="普通歌词样式">
+      {RECORD_STYLES.map(({ key, label }) => (
+        <button key={key} className="imm-pn-tile" data-key={key} data-on={choice === key}
+          aria-pressed={choice === key} onClick={() => select({ lyricsView: 'regular', nowPlayingStyle: key })}>
+          <div className="imm-pn-tile-art"><PagePreview kind={key} {...art} /></div>
+          <span className="imm-pn-tile-label">{label}</span>
+        </button>
+      ))}
+    </div>
+  </div>
+}
+
 export function StylePanel({
   current,
   hasBackgroundImage,
@@ -347,6 +237,8 @@ export function StylePanel({
   onTogglePlay,
   preview,
   original,
+  dockPreview,
+  loadingStyle,
   backdrop,
   independent,
   extension,
@@ -365,12 +257,16 @@ export function StylePanel({
   preview: { line?: LrcLine; next?: LrcLine; title?: string; empty: string }
 
   original?: OriginalStageProps
+  dockPreview: DockPreview
+  loadingStyle: boolean
   backdrop: HTMLDivElement
   independent: boolean
   extension?: ExtensionPreview
   /** 这一档自己的额外控件（磁贴墙的封面密度那种） */
   extras?: ReactNode
 }): React.JSX.Element {
+  const [pages, setPages] = useState(false)
+  const step = (by: number): void => onPick(order[(order.indexOf(current) + by + order.length) % order.length])
   const [live, setLive] = useState(() => !original || original.lyrics.length > 0)
   const [samplePlaying, setSamplePlaying] = useState(true)
   const previewPlaying = live ? playing : samplePlaying
@@ -448,10 +344,14 @@ export function StylePanel({
 
   return (
     <PanelShell
-      title="歌词样式"
+      title={pages ? '普通歌词' : '特效歌词'}
+      heading={<div className="style-modes" role="group" aria-label="样式类别">
+        <button aria-pressed={!pages} onClick={() => setPages(false)}>特效歌词</button>
+        <button aria-pressed={pages} onClick={() => setPages(true)}>普通歌词</button>
+      </div>}
       onBack={onBack}
       wide
-      extra={
+      extra={!pages &&
         <button
           className="imm-pn-quick"
           onClick={() => setSpace(spaceKey === 'flat' ? 'cinema' : 'flat')}
@@ -462,6 +362,7 @@ export function StylePanel({
         </button>
       }
     >
+      {pages ? <RecordChoices /> :
       <div className="imm-pn-style">
         {/* ---- 左：16:9 预览 + 样式墙 ---- */}
         <div className="imm-pn-style-left">
@@ -493,8 +394,8 @@ export function StylePanel({
                 )}
               </button>
             </div>
-            {original || extension
-              ? <StagePreview backdrop={backdrop} original={original} extension={extension} live={live} playing={samplePlaying} sample={pvDemo} />
+            {loadingStyle ? <PreviewLoading mode={current} /> : original || extension
+              ? <StagePreview dockPreview={dockPreview} backdrop={backdrop} original={original} extension={extension} live={live} playing={samplePlaying} sample={pvDemo} />
               : <div className="imm-pn-pv-body" style={{ fontFamily: FACE_PREVIEW[text.fontFace] }}>
               <p dir="auto" title={main}
                 className="imm-pn-pv-main"
@@ -516,8 +417,12 @@ export function StylePanel({
           </div>
 
           <div className="imm-pn-count">
-            样式 {order.length}
-            <i>{label[current]}</i>
+            <span>样式 · {order.length}</span>
+            <span className="style-step">
+              <button title="上一款歌词特效" aria-label="上一档" onClick={() => step(-1)}><ChevronLeft size={14}/></button>
+              <i aria-live="polite">{label[current]}</i>
+              <button title="下一款歌词特效" aria-label="下一档" onClick={() => step(1)}><ChevronRight size={14}/></button>
+            </span>
           </div>
 
           <div className="imm-pn-grid">
@@ -1073,7 +978,8 @@ export function StylePanel({
             )}
           </div>
         </div>
-      </div>
+      </div>}
+      <StudioCredit />
     </PanelShell>
   )
 }

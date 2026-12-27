@@ -58,7 +58,8 @@ const VisualizerMetaphor: React.FC<VisualizerMetaphorProps> = (props) => {
     const [contextEpoch, setContextEpoch] = useState(0);
     // 全屏着色器没有 MSAA，只跟分辨率倍数；预览的小图保持原来的像素密度
     const renderQuality = useLyricRenderQuality(metaphorTuning.render);
-    const renderScale = isPreviewMode ? 1 : renderQuality.scale;
+    // Anc-music 2026-12-27: size the preview framebuffer to the visible editor.
+    const renderScale = isPreviewMode ? (props.previewScale ?? 1) : renderQuality.scale;
 
     // 运行时创建期间这些输入可能已经变了；create 完成后按最新值补一次。
     const latestRef = useRef({ theme, paused, showText, staticMode, metaphorTuning, renderScale });

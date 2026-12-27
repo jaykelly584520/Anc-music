@@ -1,5 +1,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
-import { api } from '../api'
+import { api, resetLibraryCache } from '../api'
+import AppleHome from './AppleHome'
+import SodaHome from './SodaHome'
 import HeartButton from '../components/HeartButton'
 import CardGrid from '../components/CardGrid'
 import Cover from '../components/Cover'
@@ -15,6 +17,13 @@ function dailyHeading(name: string): [string, string] {
 }
 
 export default function Home(): React.JSX.Element {
+  const source = usePlayer(s => s.source)
+  const rev = usePlayer(s => s.nasRev)
+  if (source === 'apple') return <AppleHome key={rev} />
+  return source === 'qishui' ? <SodaHome key={rev} Collage={HeroCollage} /> : <LibraryHome key={source} />
+}
+
+function LibraryHome(): React.JSX.Element {
   const navigate = usePlayer((s) => s.navigate)
   const playQueue = usePlayer((s) => s.playQueue)
   const queue = usePlayer((s) => s.queue)
@@ -24,10 +33,7 @@ export default function Home(): React.JSX.Element {
   const nasRev = usePlayer((s) => s.nasRev)
   const source = usePlayer(s => s.source)
   const platform = source !== 'fnos'
-  const soda = source === 'qishui'
-
-
-  const { data, loading, error } = useAsync(async () => {
+  const { data, loading, error, reload } = useAsync(async () => {
     const [albums, playlists, artists, history, recommendations] = await Promise.all([
       platform ? api.albums(1, 12) : api.albums(1, 12).catch(() => ({ list: [], total: 0 })),
       api.playlists(1, 12).catch(() => ({ list: [], total: 0 })),
@@ -42,7 +48,6 @@ export default function Home(): React.JSX.Element {
   const playlists = data?.playlists.list ?? []
   const artists = data?.artists.list ?? []
   const history = data?.history.list ?? []
-  const stations = soda ? data?.recommendations : undefined
 
   // 「最新加入」：入库时间在飞牛曲库全量里，要翻页拉全库才知道谁最新，
   // 因此首屏先渲染，稍后再补这块，避免首页加载被拖慢
@@ -68,7 +73,7 @@ export default function Home(): React.JSX.Element {
   }, [nasRev, platform])
 
   // 今日推荐：优先每日推荐歌单，否则取第一个歌单
-  const daily: Playlist | undefined = soda ? undefined : playlists.find((p) => p.isDaily === true) ?? playlists[0]
+  const daily: Playlist | undefined = playlists.find((p) => p.isDaily === true) ?? playlists[0]
 
   // 拼贴墙引擎已抽到独立 HeroCollage 组件（自带池子加载与换图调度），
   // Home 主组件不再随拼贴换图 setState 而整页重渲染
@@ -79,7 +84,6 @@ export default function Home(): React.JSX.Element {
   // 哪怕每日推荐歌单为空，也照常显示「音乐漫游」拼贴墙。
   const [roamReady, setRoamReady] = useState(false)
   useEffect(() => {
-    if (soda) return
     let alive = true
     api
       .albums(1, 1)
@@ -90,26 +94,22 @@ export default function Home(): React.JSX.Element {
     return () => {
       alive = false
     }
-  }, [nasRev, soda])
+  }, [nasRev])
   const playCollection = usePlayer((s) => s.playCollection)
   const playPlaylist = (guid: string): Promise<void> => playCollection(() => api.playlistTracks(guid))
   const surprise = (): Promise<void> =>
-    playCollection(() => stations?.length ? Promise.resolve({list: stations, total: stations.length}) :
-      daily ? api.playlistTracks(daily.guid) : api.tracks(1, 200), 'random')
+    playCollection(() => daily ? api.playlistTracks(daily.guid) : api.tracks(1, 200), 'random')
   const playAlbum = useCallback(
-    async (guid: string): Promise<void> => {
-      const at = stations?.findIndex(t => t.guid === guid) ?? -1
-      if (stations && at >= 0) { playQueue(stations, at); return }
-      if (!soda) await playCollection(() => api.albumTracks(guid), 'roam')
-    },
-    [playCollection, playQueue, soda, stations]
+    (guid: string) => playCollection(() => api.albumTracks(guid), 'roam'),
+    [playCollection]
   )
 
   const onCollageReady = useCallback(() => setCollageReady(true), [])
 
   // 每日推荐 + 漫游合并区块：有每日推荐、或拼贴池就绪时展示
   const [headline, dateLabel] = dailyHeading(daily?.name ?? '')
-  const showHero = soda ? Boolean(stations?.length) : Boolean(daily) || roamReady || collageReady
+  const showHero = Boolean(daily) || roamReady || collageReady
+  const retry = <button className="section-more" onClick={() => { resetLibraryCache(); reload() }}>重新加载</button>
 
   if (loading) {
     return (
@@ -121,17 +121,17 @@ export default function Home(): React.JSX.Element {
   }
 
   if (error) {
-    return <div className="empty">{error}</div>
+    return <div className="empty">{error} {retry}</div>
   }
 
   return (
     <>
       {showHero && (
-        <section className="hero" key={soda ? 'soda-' + nasRev : daily?.guid ?? 'roam'}>
-          <HeroCollage onPlayAlbum={playAlbum} onReady={onCollageReady} tracks={stations} />
+        <section className="hero" key={daily?.guid ?? 'roam'}>
+          <HeroCollage onPlayAlbum={playAlbum} onReady={onCollageReady} />
           <div className="hero-shade" />
           <div className="hero-content">
-          <div className="hero-tag">{soda ? '汽水音乐' : daily ? dateLabel : '发现音乐'}</div>
+            <div className="hero-tag">{daily ? dateLabel : '发现音乐'}</div>
             {daily && (
               <>
                 <div className="hero-title">{headline}</div>
@@ -150,13 +150,10 @@ export default function Home(): React.JSX.Element {
             )}
             {!daily && (
               <>
-                <div className="hero-title">{soda ? '为你推荐' : '音乐漫游'}</div>
-                <div className="hero-sub">{soda ? `${stations?.length} 首 · 点击封面直接播放` : '点击封面播放专辑，或随机听听曲库里的歌'}</div>
+                <div className="hero-title">音乐漫游</div>
+                <div className="hero-sub">点击封面播放专辑，或随机听听曲库里的歌</div>
                 <div className="hero-actions">
-                  {soda && stations?.length ? <button className="hero-btn primary" onClick={() => playQueue(stations, 0)}>
-                    <IconPlay size={15} /> 开始播放
-                  </button> : null}
-                  <button className={soda ? 'hero-btn ghost' : 'hero-btn primary'} onClick={() => void surprise()}>
+                  <button className="hero-btn primary" onClick={() => void surprise()}>
                     <IconShuffle size={15} /> 随便听听
                   </button>
                 </div>
@@ -278,7 +275,7 @@ export default function Home(): React.JSX.Element {
       {playlists.length > 0 && (
         <section className="section">
           <div className="section-head">
-            <div className="section-title">{soda ? '歌单与场景电台' : '发现歌单'}</div>
+            <div className="section-title">发现歌单</div>
             <button className="section-more" onClick={() => navigate({ name: 'playlists' })}>
               查看全部
             </button>
@@ -327,14 +324,12 @@ type Cell = { a: RoamAlbum; phase: 'idle' | 'out' | 'in' }
 /** 首页拼贴墙（Cover Flow 漫游背景）：池子加载、消散/飞入换图引擎全部内聚在此组件，
  *  换图 setState 不再触发 Home 主组件（最近播放/专辑/歌单列表）的重渲染 */
 const HeroCollage = memo(function HeroCollage({
-  onPlayAlbum,
-  onReady, tracks
+  onPlayAlbum, onReady, tracks
 }: {
   onPlayAlbum: (guid: string) => void
-  onReady: () => void
+  onReady?: () => void
   tracks?: Track[]
 }): React.JSX.Element | null {
-  const playQueue = usePlayer((s) => s.playQueue)
   const collageCfg = usePlayer((s) => s.config)
   const speedMult = { slow: 0.5, normal: 1, fast: 1.8 }[collageCfg.collageSpeed ?? 'normal']
   const selectedEffects = (collageCfg.collagePaused ? [] : collageCfg.collageEffects?.length
@@ -426,7 +421,7 @@ const HeroCollage = memo(function HeroCollage({
     })
   }, [pool, wantCells, hasDrift])
 
-  // 池子加载：随机抓 3 页专辑，按 guid 去重，45 秒刷新
+  // 汽水推荐使用本批真实曲目封面，其余音源按专辑分页加载。
   useEffect(() => {
     if (tracks) {
       const unique = new Map(tracks.filter(t => t.coverId).map(t => [t.coverId!,
@@ -464,7 +459,7 @@ const HeroCollage = memo(function HeroCollage({
           poolRef.current = chosen
           if (!readyRef.current) {
             readyRef.current = true
-            onReady()
+            onReady?.()
           }
         }
       } catch {

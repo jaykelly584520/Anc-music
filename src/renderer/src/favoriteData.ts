@@ -1,4 +1,5 @@
-import { parseGuid } from './platformLibrary.ts'
+import { isSelfHosted, parseGuid } from './platformLibrary.ts'
+import { canSwitchSource } from './source.ts'
 import type { Track } from './types'
 
 /** 本机收藏只存展示信息。播放时重新取流，本地文件按编号回查当前曲库。 */
@@ -7,11 +8,11 @@ export function savedTrack(track: Track, source: string): Track | null {
   if (typeof guid !== 'string' || !guid || guid.length > 1024) return null
   if (source === 'local') return guid.startsWith('local:') ? { guid, title: '' } : null
   const ref = parseGuid(guid)
-  if (!ref?.id || ref.kind !== 't' || ref.platform !== source || source === 'fnos' ||
+  if (!ref?.id || ref.kind !== 't' || ref.platform !== source || !canSwitchSource(source) || source === 'fnos' ||
       track.sourcePlatform !== source || track.localPath || /[/?#\\]/.test(ref.id)) return null
   const clean = (s: unknown): string => typeof s === 'string' ? s.slice(0, 500) : ''
   let cover: string | undefined
-  if (track.coverId?.startsWith('https://') && !['navidrome','subsonic','emby','jellyfin','audiostation'].includes(source)) {
+  if (track.coverId?.startsWith('https://') && !isSelfHosted(source)) {
     try {
       const url = new URL(track.coverId)
       if (!url.username && !url.password) cover = url.origin + url.pathname

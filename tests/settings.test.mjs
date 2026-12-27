@@ -41,6 +41,24 @@ test('重启后，均衡器、交叉淡入、歌词来源、续播、静态封�
   assert.deepEqual(readdirSync(testUserDir),['config.json'])
 })
 
+test('两种歌词分别保存样式，重启后恢复最后使用的一种，旧配置默认普通歌词', () => {
+  const file = join(testUserDir,'config.json')
+  for (const raw of [{}, {lyricsView:'unexpected'}]) {
+    writeFileSync(file,JSON.stringify(raw))
+    assert.equal(new ConfigStore().publicView().lyricsView,'regular')
+  }
+  const store = new ConfigStore()
+  store.patch({lyricsView:'effect', immersiveStyle:'sonnet'})
+  const effect = new ConfigStore().publicView()
+  assert.equal(effect.lyricsView,'effect')
+  assert.equal(effect.immersiveStyle,'sonnet')
+  store.patch({lyricsView:'regular', nowPlayingStyle:'aurora'})
+  const regular = new ConfigStore().publicView()
+  assert.equal(regular.lyricsView,'regular')
+  assert.equal(regular.nowPlayingStyle,'aurora')
+  assert.equal(regular.immersiveStyle,'sonnet')
+})
+
 test('已移除的玻璃样式迁移到封面流光，其余偏好保持原值', () => {
   const file=join(testUserDir,'config.json')
   for(const key of ['glass','vinyl','aurora','sleeve','prism','mist','spectrum','fluid','echo','missing']){

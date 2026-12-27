@@ -8,6 +8,7 @@ const hook=registerHooks({resolve(name, ctx, next) {
 const {makeSodaLibrary,collectSodaPages,sodaLines,sodaTrack} = await import('../src/main/platforms/api/qishui.ts')
 const {validClipStart,platformLines,rebaseLyrics} = await import('../src/renderer/src/platformPlayback.ts')
 const {coverUrl} = await import('../src/renderer/src/utils.ts')
+const {connectFoliumQishui} = await import('../src/main/platforms/api/foliumQishui.ts')
 hook.deregister()
 
 const song={id:'7888502255313823188',title:'雾色',durationMs:180000,artists:[{id:'456',name:'一'},{name:'二'}],
@@ -45,6 +46,31 @@ test('推荐页并发读合并，电台可播放，游客不请求私人歌单',
   assert.equal((await api.search('青山')).tracks[0].album,'青山')
   assert.equal((await api.search('   ')).tracks.length,0)
   assert.deepEqual(await api.stream(song.id),{url:'media',preview:true,clipStartMs:46000})
+})
+
+test('汽水按实际可播音质择优，同档选高码率，优先整首，保留试听标记',async()=>{
+  // Exercise the bundled provider with metadata fixtures only. No network or audio.
+  const base='https://test.douyinvod.com/'
+  const item=(quality,bitrate,locked=false)=>({
+    main_url:base+quality+'-'+bitrate,video_meta:{quality,bitrate},encrypt_info:{encrypt:locked}
+  })
+  const variant=(...video_list)=>({video_model_info:{video_model:{video_list}}})
+  const standard=item('medium',64000), high=item('higher',128000), higher=item('highest',256000)
+  const lossless=item('lossless',800000), hires=item('hi_res',1400000)
+  let full
+  const preview={...variant(hires),duration:{start_ms:12000}}
+  const api=makeSodaLibrary(connectFoliumQishui({get:()=>'',set(){},clear(){}},{available:()=>false},
+    async url=>{
+      if (url.pathname.endsWith('/client/token/get/')) return Response.json({client_token:'fixture'})
+      assert.ok(url.pathname.endsWith('/media/mget/'))
+      return Response.json({data:{media_list:[{media_id:song.id,track_entity:{player_info:{full,preview}}}]}})
+    }))
+  for(const candidates of [[standard,high,higher,lossless,hires],[standard,higher,lossless],[standard,high,higher],[standard]]) {
+    full=variant(...candidates,item('hi_res',2000000,true))
+    assert.deepEqual(await api.stream(song.id),{url:candidates.at(-1).main_url,preview:false})
+  }
+  full=variant(item('hi_res',2000000,true))
+  assert.deepEqual(await api.stream(song.id),{url:hires.main_url,preview:true,clipStartMs:12000})
 })
 
 test('汽水电台图案按编号固定，不能注入 HTML，也不依赖 NAS',()=>{
@@ -109,4 +135,23 @@ test('汽水二维码过期及取消不会在迟到的回调中变成已登录',
   assert.equal((await poll).state,'expired')
   assert.equal(api.hasAccount(),false)
   assert.equal((await api.qrPoll('missing')).state,'expired')
+})
+
+test('汽水推荐模式与电台分类透传，去重并拒绝旧会话返回', async()=>{
+  const calls=[]
+  const pending=Promise.withResolvers()
+  const api=source({'recommendations@1':{
+    getPersonalFmCatalog:async()=>({categories:[{id:'mood',label:'心情'}],scenes:[{id:'12',category:'mood',label:'快乐'}]}),
+    getPersonalFm:async opts=>{calls.push(opts);return calls.length===5?pending.promise:[song,song,{id:'invalid'}]}
+  }})
+  assert.equal((await api.home()).playlists[0].radioGroup,'心情')
+  for(const mode of ['DEFAULT','EXPLORE','FAMILIAR','scene-12']) {
+    assert.deepEqual((await api.radio(mode)).map(row=>row.id),[song.id])
+    assert.deepEqual(calls.at(-1),mode==='scene-12'?{mode:'SCENE_RCMD',submode:'12'}:{mode,submode:''})
+  }
+  await assert.rejects(api.radio('scene-wrong'),/电台/)
+  const previous=api.radio('DEFAULT')
+  await api.logout()
+  pending.resolve([song])
+  await assert.rejects(previous,/账号已切换/)
 })

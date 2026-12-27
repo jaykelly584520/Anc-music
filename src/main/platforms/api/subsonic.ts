@@ -4,18 +4,7 @@ import type { LibAlbum, LibHome, LibPlaylist, LibSearch, LibStream, LibTrack } f
 import type { PlatformId } from '../types'
 import type { ServerConfig } from './servers'
 
-/**
- * Subsonic / Navidrome 适配器（v2.10.194）
- *
- * 两家是同一套协议：Navidrome 官方把自己定位成 Subsonic API 兼容服务器，
- * 所以 Navidrome 和 Subsonic 共用这一份实现。
- *
- * 认证：u=用户名、s=随机盐、t=md5(密码+盐)、v=1.16.1、c=Anc-music、f=json。
- * 老一点的服务器没有 search3（返回 error code 0/50），这里回落 search2。
- *
- * 接口来源：Subsonic API 官方文档（/rest/*.view）。本机没有实例，
- * 代码按文档写死字段，未在真实服务器的真机上点过播放 —— 设置页的「测试连接」会说清楚。
- */
+/** Navidrome 的 Subsonic REST 适配器。旧服务器缺少 search3 时回落到 search2。 */
 
 type Obj = Record<string, unknown>
 const dict = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {})
@@ -216,6 +205,71 @@ export async function subsonicHome(cfg: ServerConfig, platform: PlatformId): Pro
     .catch(() => [] as LibPlaylist[])
   const [songs, albums, playlists] = await Promise.all([songsP, albumsP, playlistsP])
   return { songs, albums, playlists }
+}
+
+const PAGE_SIZE = 500
+const MAX_PAGES = 200
+
+async function catalogPages<T extends { id: string }>(
+  fetchPage: (offset: number) => Promise<unknown[]>,
+  convert: (raw: unknown) => T | null
+): Promise<T[]> {
+  const results: T[] = []
+  const seen = new Set<string>()
+  let offset = 0
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const rows = await fetchPage(offset)
+    const previous = results.length
+    for (const raw of rows) {
+      const item = convert(raw)
+      if (!item || seen.has(item.id)) continue
+      seen.add(item.id)
+      results.push(item)
+    }
+    // 服务端可自行缩小页长，短页也按原始行数前进，空页或重复页才结束。
+    if (results.length === previous) return results
+    offset += rows.length
+  }
+  throw new Error('媒体列表分页超出上限，请缩小曲库范围后重试')
+}
+
+export async function subsonicCatalog(
+  cfg: ServerConfig,
+  platform: PlatformId,
+  kind: 'songs' | 'albums' | 'playlists'
+): Promise<LibTrack[] | LibAlbum[] | LibPlaylist[]> {
+  if (kind === 'songs') {
+    let legacy = false
+    return catalogPages(async songOffset => {
+      // Navidrome 的空查询可直接同步全部歌曲，避免逐张专辑请求详情。
+      const params = { query: '""', artistCount: 0, albumCount: 0, songCount: PAGE_SIZE, songOffset }
+      if (!legacy) {
+        try {
+          const root = await call(cfg, 'search3', params)
+          return songList(dict(root.searchResult3))
+        } catch (error) {
+          if (songOffset || !(error instanceof Error) || !/HTTP 404|错误码 (?:20|30|70)）/.test(error.message)) throw error
+          legacy = true
+        }
+      }
+      const root = await call(cfg, 'search2', params)
+      return songList(dict(root.searchResult2))
+    }, row => toTrack(cfg, platform, row))
+  }
+  if (kind === 'albums') {
+    return catalogPages(async offset => {
+      const result = await call(cfg, 'getAlbumList2', { type: 'alphabeticalByName', size: PAGE_SIZE, offset })
+      return albumList(dict(result.albumList2))
+    }, row => toAlbum(cfg, platform, row))
+  }
+  // getPlaylists 一次返回全部歌单，不支持 offset。
+  const result = await call(cfg, 'getPlaylists')
+  const playlists = new Map<string, LibPlaylist>()
+  for (const row of arr(dict(result.playlists).playlist)) {
+    const item = toPlaylist(cfg, platform, row)
+    if (item && !playlists.has(item.id)) playlists.set(item.id, item)
+  }
+  return [...playlists.values()]
 }
 
 export async function subsonicAlbumTracks(

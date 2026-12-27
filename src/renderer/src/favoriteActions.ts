@@ -3,8 +3,8 @@ import { api, canEditNas } from './api'
 import { usePlayer } from './store'
 import { trackOrigin } from './trackRemoval'
 import { savedTrack, storedLikes } from './favoriteData'
-import { getSource, sourceRevision } from './source'
-import { parseGuid, type PlatformSource } from './platformLibrary'
+import { canSwitchSource, getSource, sourceRevision } from './source'
+import { parseGuid, SELF_HOSTED, type PlatformSource } from './platformLibrary'
 import type { Track } from './types'
 
 type Collection = { tracks: Map<string, Track>; checked?: number; note?: string; complete?: boolean; removed?: Set<string> }
@@ -25,28 +25,16 @@ export const useLikes = () => useSyncExternalStore(subscribe, () => revision)
 export const useAccountVersion = () => useSyncExternalStore(subscribe, () => accountVersion)
 export const favoriteKey = (source: string) => 'anc:likes:v1:' + source + ':' + (scopes.get(source) || 'device')
 export const hasAccount = (source: string) => source === 'fnos' ? usePlayer.getState().authed : scopes.has(source)
-export const needsPlaylist = (source: string) => source === 'audiostation'
-const accountSources = new Set(['fnos','qishui','netease','qq','kugou','navidrome','subsonic','emby','jellyfin','audiostation'])
+const accountSources = new Set(['fnos','qishui','netease','qq','kugou', ...SELF_HOSTED])
 export const supportsAccount = (source: string) => accountSources.has(source)
-export function favoritePlaylist(): string {
-  try { return localStorage.getItem(favoriteKey('audiostation') + ':playlist') || '' } catch { return '' }
-}
-export function choosePlaylist(id: string) {
-  const key = favoriteKey('audiostation') + ':playlist'
-  if (id) localStorage.setItem(key, id)
-  else localStorage.removeItem(key)
-  accountVersion++
-  notify()
-}
 function storeKey(source: string): string {
   if (source === 'fnos') {
     const {nasRev, baseUrl, user, authed} = usePlayer.getState()
     return JSON.stringify(['fnos',nasRev,baseUrl,user?.username,authed])
   }
-  return favoriteKey(source) + (needsPlaylist(source) ? ':' + favoritePlaylist() : '')
+  return favoriteKey(source)
 }
-export const canSync = (source: string) => supportsAccount(source) && hasAccount(source) &&
-  (!needsPlaylist(source) || !!favoritePlaylist())
+export const canSync = (source: string) => supportsAccount(source) && hasAccount(source)
 
 export async function updateFavoriteAccounts(): Promise<void> {
   const id = ++request
@@ -54,7 +42,7 @@ export async function updateFavoriteAccounts(): Promise<void> {
     const res = await window.fn.platforms.list()
     if (id !== request || !res?.ok || !Array.isArray(res.data)) return
     const next = new Map<string, string>()
-    for (const view of res.data) if (view.favoriteScope) next.set(view.id, view.favoriteScope)
+    for (const view of res.data) if (view.favoriteScope && canSwitchSource(view.id)) next.set(view.id, view.favoriteScope)
     if (next.size === scopes.size && [...next].every(([key, scope]) => scopes.get(key) === scope)) return
     scopes = next
     accountVersion++
@@ -109,8 +97,7 @@ export function heartLabel(track: Track, liked = hasHeart(track)): string {
   if (source === 'unknown' || source !== getSource()) return '请先切换到歌曲所属音源'
   if (source === 'apple') return action + ' · 在官网确认星标'
   if (!hasAccount(source)) return action + '（未登录）'
-  if (needsPlaylist(source) && !favoritePlaylist()) return '选择群晖喜欢歌单'
-  return action + (needsPlaylist(source) ? '并同步歌单' : '并同步账号')
+  return action + '并同步账号'
 }
 
 /** 只刷新选中的曲库。旧账号、已切换音源和写入前发出的分页都不能覆盖新状态。 */
@@ -131,7 +118,7 @@ export function syncFavorites(source: PlatformSource, force = false): Promise<vo
     let offset = 0
     let note: string | undefined
     for (;;) {
-      const page = await api.favorites(offset, needsPlaylist(source) ? favoritePlaylist() : undefined)
+      const page = await api.favorites(offset)
       if (!current()) return
       const before = rows.size
       for (const track of page.list) {
@@ -203,14 +190,9 @@ export async function toggleHeart(track: Track): Promise<string | undefined> {
     } else {
       if (!savedTrack(track,source)) throw new Error('无法确认这首歌曲的来源')
       if (source === 'apple' && !(await confirmInApple(track,value))) return
-      if (needsPlaylist(source) && !favoritePlaylist()) {
-        usePlayer.getState().navigate({name:'favorites'})
-        throw new Error('请先选择一张用于同步喜欢的群晖个人歌单')
-      }
       if (linked) {
         const ref = parseGuid(track.guid)!
         const reply = await window.fn.platforms.setFavorite(source, ref.id, value, scopes.get(source)!,
-          needsPlaylist(source) ? favoritePlaylist() : undefined,
           source === 'kugou' && value ? {title:track.title, albumId:parseGuid(track.album?.guid || '')?.id} : undefined)
         if (!current()) return
         if (!reply?.ok || reply.data?.id !== ref.id || reply.data?.liked !== value) {
@@ -231,9 +213,7 @@ export async function toggleHeart(track: Track): Promise<string | undefined> {
       const active = getSource()
       if (!previous.complete) {
         const inFlight = jobs.get(key + '/' + token + '/' + ver)
-        void Promise.resolve(inFlight).catch(() => {}).then(() => {
-          if (current()) return syncFavorites(active,true)
-        }).catch(() => {})
+        void Promise.resolve(inFlight).catch(() => {}).then(() => current() ? syncFavorites(active, true) : undefined).catch(() => {})
       }
       return value ? '已加入喜欢并同步账号' : '已取消喜欢并同步账号'
     }

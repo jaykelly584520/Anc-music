@@ -1,0 +1,87 @@
+.soda-home {
+  container-type:inline-size;
+  display:grid; gap:clamp(24px,2vw,36px);
+  color:var(--text); font-size:var(--ui-body);
+}
+.soda-home :where(h1,h2,p) { margin:0 }
+.soda-home button { color:inherit; cursor:pointer }
+.soda-home button:focus-visible { outline:2px solid var(--tint); outline-offset:2px }
+.soda-home button:disabled { cursor:default; opacity:.65 }
+.soda-heading, .soda-heading button,
+.soda-list, .soda-list-open, .soda-station, .soda-station-play, .soda-song, .soda-song-play {
+  display:flex; align-items:center; min-width:0;
+}
+.soda-info b, .soda-info small, .soda-station-play > span:last-child {
+  display:block;white-space:nowrap; text-overflow:ellipsis; overflow:hidden
+}
+.soda-art { flex:none; display:grid; place-items:center; overflow:hidden; position:relative; color:var(--text-2);
+  width:44px; aspect-ratio:1; border-radius:9px; background:var(--panel-hover) }
+.hero[aria-label="汽水推荐"] .collage-cell img:not([src]),.soda-art img:not([src]) {visibility:hidden}
+.soda-art img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover }
+.soda-heading { gap:16px; margin-bottom:13px }
+.soda-heading h2 { flex:none;font-weight:660;font-size:calc(var(--ui-body) + 5px);line-height:1.5 }
+.soda-heading button { gap:5px; color:var(--text-2); font-size:var(--ui-small); white-space:nowrap }
+.soda-heading > button:last-child:not(.soda-refresh) { margin-left:auto;flex:none }
+.soda-heading button:hover { color:var(--tint) }
+.soda-my-lists { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px }
+.soda-list { border-radius:14px; border:1px solid var(--line);background:var(--panel); padding:12px 16px 12px 12px }
+.soda-list:hover { background:var(--panel-hover) }
+.soda-list-open,.soda-song-play,.soda-station-play { gap:11px;text-align:left;flex:1;overflow:hidden }
+.soda-info { display:block; min-width:0; line-height:1.5 }
+.soda-info b { font-weight:560;font-size:var(--ui-body) }
+.soda-info small { font-size:var(--ui-small); color:var(--text-2); margin-top:2px }
+.soda-icon, .soda-song .heart-button { display:grid;place-items:center;flex:none;width:28px;height:30px; border-radius:10px }
+.soda-home .soda-icon { color:var(--text-2) }
+.soda-home .soda-icon:hover { background:var(--panel-hover); color:var(--text) }
+.soda-list .soda-art { width:clamp(36px,3.4cqw,48px) }
+.soda-list-open:hover b,.soda-song[data-current=true] b { color:var(--tint) }
+.soda-song-title { display:flex; align-items:center; gap:7px; min-width:0 }
+.soda-song-title b { min-width:0 }
+.soda-song-title .eq-bars i { background:var(--tint); opacity:1 }
+.soda-songs {
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,21.5em),1fr));
+  gap:5px clamp(10px,1.3cqw,24px)
+}
+.soda-song { gap:3px;padding:7px 3px 7px 7px;border-radius:12px }
+.soda-song:hover,.soda-song:focus-within { background:var(--panel-hover) }
+.soda-song:hover .soda-art img { opacity:.4 }
+.soda-song:hover .soda-art svg { z-index:1;color:white }
+.soda-song .soda-icon,.soda-song .heart-button:not(.fav) { opacity:0 }
+.soda-song:is(:hover,:focus-within) :is(.soda-icon,.heart-button) { opacity:1 }
+.soda-song .soda-art {width:clamp(42px,3.7cqw,56px)}
+.soda-warning { margin:0 0 10px; color:var(--text-2) }
+.soda-stations,.soda-home > section {min-width:0}
+.soda-groups { display:flex; align-items:center; gap:3px; overflow:auto; scrollbar-width:none }
+.soda-groups button { flex:none; border-radius:16px; padding:5px 11px }
+.soda-groups button[aria-pressed=true] { background:var(--panel-hover);color:var(--tint);font-weight:610 }
+.soda-station-grid { display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px }
+.soda-station {
+  border-radius:13px; padding-right:6px; min-height:clamp(62px,5.7cqw,86px);
+  background:linear-gradient(120deg,hsla(var(--hue),70%,60%,.18),hsla(var(--hue),60%,60%,.045)),var(--panel);
+  box-shadow:inset 0 0 0 1px var(--line)
+}
+.soda-station:is(:hover,[data-active=true]) {box-shadow:inset 0 0 0 1px hsla(var(--hue),72%,71%,.52)}
+.soda-station-play { height:100%; padding-left:clamp(12px,1cqw,20px); font-weight:610;gap:clamp(8px,.85cqw,16px) }
+.soda-frequency { width:32px; height:32px; display:flex; gap:2px; align-items:center; justify-content:center;flex:none; color:color-mix(in srgb,hsl(var(--hue),82%,64%) 65%,var(--text)) }
+.soda-frequency i { width:2px; height:7px; border-radius:4px;background:currentColor }
+.soda-frequency i:nth-child(2),.soda-frequency i:nth-child(6){height:14px}
+.soda-frequency i:nth-child(3),.soda-frequency i:nth-child(5){height:21px}
+.soda-frequency i:nth-child(4){height:29px}
+.soda-station:nth-child(even) .soda-frequency i:nth-child(4) {height:11px}
+.soda-station:nth-child(3n) .soda-frequency i:nth-child(2) {height:26px}
+.soda-frequency svg,.soda-station-play:hover i {display:none}
+.soda-station-play:hover svg {display:block}
+@container (max-width:1250px) {
+  .soda-station-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container (max-width:930px) {
+  .soda-station-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .soda-my-lists {gap:10px;grid-template-columns:repeat(auto-fit,minmax(195px,1fr))}
+  .soda-heading {gap:10px}
+}
+@container (max-width:650px) {
+  .soda-heading {flex-wrap:wrap}
+  .soda-groups {order:1;width:100%}
+  .soda-station-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .soda-my-lists {grid-template-columns:minmax(0,1fr)}
+}

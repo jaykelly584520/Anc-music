@@ -30,7 +30,8 @@ const sample = (samples==='showcase' || samples==='libraryflow') ? JSON.parse(fs
   .map(({title,artistName,duration,album,audioSpec,lyrics,art},i)=>{
     if(!covers[i] || covers[i]!==art)throw Error('Track and sleeve order differ')
     return {title,artistName,duration,album:{name:album?.name},audioSpec,raw:lyrics?.raw}
-  }) : null
+  }) : samples==='soda' && covers.length && process.env.ANC_SAMPLE_PATH
+    ? JSON.parse(fs.readFileSync(process.env.ANC_SAMPLE_PATH,'utf8')).songs.map(({title,artist})=>({title,artist})) : null
 function artwork(id) {
   const k = Number(id.match(/art-(\d+)/)?.[1] || 0)
   if (images.has(k)) return images.get(k)
@@ -144,7 +145,7 @@ app.whenReady().then(async()=>{
   })
   view.webContents.on('render-process-gone', (_, d) => {console.error(d);app.exit(2)})
   view.webContents.on('console-message', d => {
-    if (/\[Nebbia\]/.test(d.message)) console.log(d.message.slice(0,180))
+    if (/\[Nebbia\]|^visible preview/.test(d.message)) console.log(d.message.slice(0,180))
     if (d.level==='error' || /failed|exception|uncaught/i.test(d.message)) {
       console.error(d.message?.slice(0,350))
       if (d.level==='error') errors++
@@ -153,7 +154,7 @@ app.whenReady().then(async()=>{
   ipcMain.handle('frame', async(e, name, data) => {
     if(e.sender!==view.webContents || !/^[a-z]+-[a-z]+$/.test(name)) throw Error('Invalid frame')
     let region
-    if (label.startsWith('strip') && data.bar) {
+    if ((label.startsWith('strip') || name==='soda-playing') && data.bar) {
       const [x,y,width,height] = data.bar
       const left = Math.max(0, Math.floor((x-18)*zoomFactor))
       const top = Math.max(0, Math.floor((y-15)*zoomFactor))
@@ -183,7 +184,7 @@ app.whenReady().then(async()=>{
         (data.issues??=[]).push('paused text did not return')
     }
     fs.writeFileSync(path.join(out, name+'.png'),image.toPNG())
-    if (samples==='showcase' || label.startsWith('preferences')) {
+    if (samples==='showcase' || label.startsWith('preferences') || label.startsWith('menu-')) {
       fs.writeFileSync(path.join(out, name+'-check.png'),image.resize({width:640,quality:'best'}).toPNG())
     }
     if (label.startsWith('artwork')) {

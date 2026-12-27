@@ -47,7 +47,7 @@ export interface FoliumCapabilities {
     logout(): Promise<void>
   }
   'playback.audio@1': {
-    getAudioSource(song: Pick<FoliumSong, 'id'>, quality: 'standard'): Promise<{
+    getAudioSource(song: Pick<FoliumSong, 'id'>, quality: 'standard' | 'high' | 'lossless' | 'hires'): Promise<{
       url: string; preview?: boolean; clipStartMs?: number; expiresAt?: number
     } | null>
   }
@@ -66,7 +66,10 @@ export interface FoliumCapabilities {
   }
   'explore@1': { getFeed(): Promise<{ sections: { items: { kind: string; song?: FoliumSong }[] }[] }> }
   'recommendations@1': {
-    getPersonalFmCatalog(): Promise<{ scenes: { id: string; label: string }[] }>
+    getPersonalFmCatalog(): Promise<{
+      categories?: { id: string; label: string }[]
+      scenes: { id: string; label: string; category?: string }[]
+    }>
     getPersonalFm(options: { mode: string; submode: string }): Promise<FoliumSong[]>
   }
 }

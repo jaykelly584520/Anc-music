@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
-import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
+import { dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
 import { parseFile } from 'music-metadata'
 import { FnosClient, FnosError, normalizeBase } from './fnos/client'
 import type { FnUser } from './fnos/types'
@@ -850,6 +850,7 @@ function registerIpc(): void {
         'immersiveParams',
         'collagePaused',
         'playMode',
+        'lyricsView',
         'nowPlayingStyle',
         // 全屏沉浸：样式档位与每档微调参数都要能落盘
         'immersiveStyle',
@@ -960,6 +961,16 @@ function registerIpc(): void {
       }
       const error = await shell.openPath(folder)
       if (error) throw new FnosError(-1, '无法打开文件夹')
+      return true
+    })
+  )
+
+  // 许可目录由主进程指定，页面无需传入本地路径。
+  ipcMain.handle('app:open-licenses', () =>
+    guard(async () => {
+      const folder = app.isPackaged ? join(process.resourcesPath, 'lyrics') : join(app.getAppPath(), 'vendor')
+      const error = await shell.openPath(folder)
+      if (error) throw new FnosError(-1, '无法打开许可文件夹')
       return true
     })
   )

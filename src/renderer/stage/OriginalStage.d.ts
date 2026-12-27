@@ -26,5 +26,6 @@ export interface OriginalStageProps {
   customImage?: string
   onSeek: (time: number) => void
   preview?: boolean
+  previewScale?: import('../src/components/immersive/renderBudget').PreviewScale
 }
 export default function OriginalStage(props: OriginalStageProps): React.JSX.Element

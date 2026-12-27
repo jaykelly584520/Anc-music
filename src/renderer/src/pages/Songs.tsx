@@ -19,7 +19,9 @@ export default function Songs({ title, desc }: Props): React.JSX.Element {
   const index = usePlayer((s) => s.index)
   const currentGuid = index >= 0 ? queue[index]?.guid : undefined
   const nasRev = usePlayer((s) => s.nasRev)
-  const isNas = usePlayer((s) => s.source === 'fnos')
+  const source = usePlayer(s => s.source)
+  const isNas = source === 'fnos'
+  const station = source === 'qishui' ? 'DEFAULT' : undefined
   const [sort, setSort] = useState<SortKey>('default')
   // 刷新分两步：先让飞牛重扫音乐库（外部删除/还原只有扫描后才进索引），再拉列表
   const [syncing, setSyncing] = useState(false)
@@ -65,13 +67,14 @@ export default function Songs({ title, desc }: Props): React.JSX.Element {
       </div>
     )
   }
-  if (error) return <div className="empty">{error}</div>
+  if (error) return <div className="empty">{error} <button className="section-more"
+    onClick={() => { resetLibraryCache(); reload() }}>重新加载</button></div>
 
   return (
     <>
       <div className="page-head">
         <div>
-          <div className="page-title">{title}</div>
+          <div className="page-title">{source === 'apple' ? '热门歌曲榜' : title}</div>
           <div className="page-desc">{desc ?? `共 ${tracks.length} 首`}</div>
         </div>
         <div className="page-head-actions">
@@ -88,8 +91,8 @@ export default function Songs({ title, desc }: Props): React.JSX.Element {
           <button
             className="page-shuffle"
             disabled={!tracks.length}
-            title="随机播放当前列表的每一首"
-            onClick={() => playShuffle(tracks)}
+            title={station ? '随机播放并持续补充汽水推荐' : '随机播放当前列表的每一首'}
+            onClick={() => playShuffle(tracks, undefined, station)}
           >
             <IconShuffle size={14} />
             <span>随机播放</span>
@@ -97,7 +100,7 @@ export default function Songs({ title, desc }: Props): React.JSX.Element {
           <SortSelect value={sort} options={SORTS} onChange={setSort} />
         </div>
       </div>
-      <TrackList tracks={tracks} currentGuid={currentGuid} onPlay={(i) => playQueue(tracks, i)} />
+      <TrackList tracks={tracks} currentGuid={currentGuid} onPlay={(i) => playQueue(tracks, i, station)} />
     </>
   )
 }

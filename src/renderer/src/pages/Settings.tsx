@@ -8,6 +8,7 @@ import type { AppConfig, CollageEffect, LyricSourceMode } from '../types'
 import { STYLE_LABEL } from '../components/immersive/registry'
 import { Choices, Row, Switch } from './SettingsControls'
 import UpdateSettings from './UpdateSettings'
+import AboutAnc from './AboutAnc'
 import { useUpdateBadge } from '../updates'
 import './preferences.css'
 import { IconFolder } from '../components/Icons'
@@ -362,6 +363,7 @@ function System(): React.JSX.Element {
       </details>
     </section>
     <UpdateSettings />
+    <AboutAnc />
   </>
 }
 

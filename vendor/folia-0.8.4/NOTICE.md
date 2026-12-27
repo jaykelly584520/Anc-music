@@ -7,7 +7,7 @@
 - 上游随附 GNU Affero General Public License v3，见同目录 LICENSE。修改后的相关代码沿用上游许可。没有任何担保。
 - 调谐像素字体使用 Fusion Pixel Font 子集，涉及 Ark Pixel、Galmuri、BoutiqueBitmap9x9。字体的 SIL Open Font License 及署名见 licenses/tune。
 - 雾笺笔画数据的声明、授权与说明见 licenses/nebbia-strokes。
-- 安装目录 resources/lyrics 内的 stage-source.zip 收录此版本的歌词渲染器、宿主适配代码、设置界面、依赖清单与离线测试入口。原始链接和变更文件列表见 stage-sources.json。
+- 在 Anc 安装目录的 resources/lyrics/SOURCE.txt 中可获取对应版本的完整源码，包含歌词渲染器、宿主适配代码、设置界面、依赖清单与离线测试入口。原始链接和变更文件列表见 stage-sources.json。
 
 
 - 镜台按实际字宽分行，保留逐词时间和三维镜头运动。调整长句进场距离、相邻行明暗和镜头跟随速度，相关修改见 dioramaReading.ts 和 stage-sources.json。

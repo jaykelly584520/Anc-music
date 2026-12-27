@@ -111,6 +111,8 @@ export interface VisualizerSharedProps {
     onPlayerPanelGuideHotspotChange?: (isActive: boolean) => void;
     onLyricLineSeek?: (lyricTimeSec: number) => void;
     isPreviewMode?: boolean;
+    /** Anc-music 2026-12-27: match the CSS-scaled editor canvas without changing playback quality. */
+    previewScale?: 0.5 | 0.75 | 1;
     visualizerTunings?: VisualizerTuningBundle;
     /** A change the style on screen makes to its own tuning (a part dragged on the stage): the host saves it. A tuning.ts puts it on the prop its renderer calls. */
     onVisualizerTuningChange?: (patch: object) => void;

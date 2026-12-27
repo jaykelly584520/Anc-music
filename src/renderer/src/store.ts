@@ -1,16 +1,19 @@
 import { create } from 'zustand'
-import { delegatesApple, openAppleMusic } from './applePlayback'
-import { stopApplePanel } from './applePanel'
+import { appleInternal, appleRegion, delegatesApple, openAppleMusic } from './applePlayback'
+import type { AppleTrackEvent } from '../../shared/applePanel'
+import { stopApplePanel, useApplePanel } from './applePanel'
 import { backgroundUrl } from './backgroundUrl'
 import { api, primeLibrary, resetLibraryCache, type LibrarySeed } from './api'
-import type { AppConfig, AudioSpec, LrcLine, LyricSourceMode, Route, Track, User } from './types'
+import type { AppConfig, AudioSpec, LrcLine, LyricSourceMode, NowPlayingStyle, Route, Track, User } from './types'
 import type { ImmersiveMode } from './components/immersive/enterMode'
 import { lyricDuration, rebaseLyrics, validClipStart, nasStreamSpec, platformLines, playingSpec, probedSpec, trackWithPlayback, withStreamRate } from './platformPlayback'
 import { activeLineIndex, artistNames, extractLrc, streamUrl, trackDuration } from './utils'
 import { parseLyricText, attachTranslation, disqualifyLocalLyric, lyricBodyCount } from './lyricParse'
 import { offsetLines, paceLyricLines } from './lyricTiming'
 import { isSelfHosted, parseGuid, platformLibrary, type PlatformSource } from './platformLibrary'
-import { canSwitchSource, loadSource, setSource as applySource } from './source'
+import { createSodaQueue } from './sodaQueue'
+import { isSodaStation, playlistStation, type SodaStation } from '../../shared/sodaRadio'
+import { canSwitchSource, loadSource, sourceRevision, setSource as applySource } from './source'
 import { filterPlaybackQueue, withoutNas } from './logoutQueue'
 import { pushEq, currentEq } from './eqBus'
 import { modes, type PlayMode } from './playModes'
@@ -1580,7 +1583,7 @@ function stopPlaybackSession(): void {
   usePlayer.setState({
     pendingPlay: false, playing: false, currentTime: 0, duration: 0, sleepEndsAt: null,
     lyricLoading: false, previewLyrics: [], lyricOffset: 0, audioError: null,
-    immersive: false, immQueueOpen: false
+    immersive: false, immQueueOpen: false, sodaQueue: undefined
   })
   try { localStorage.removeItem('anc:last-session') } catch { /* 本机存储不可用 */ }
 }
@@ -1654,6 +1657,46 @@ function playAssigned(retries = 0): void {
   attempt(retries)
 }
 
+// Use Apple Music's own session. A late reply from a previous song cannot move the new queue.
+export function onAppleTrack(event: AppleTrackEvent): void {
+  const session = useApplePanel.getState()
+  if (session.request !== event.request || event.request !== audioRequest || !session.active) return
+  const state = usePlayer.getState()
+  if (state.queue[state.index]?.guid !== currentGuid) return
+  const phase = event.state
+  if (phase === 'playing' || phase === 'paused') {
+    if (!session.started || session.playing !== (phase === 'playing'))
+      useApplePanel.setState({started:true, loading:false, issue:'', playing:phase === 'playing'})
+    usePlayer.setState({playing:phase === 'playing', pendingPlay:false, audioError:null,
+      ...(event.duration ? {duration:event.duration, currentTime:event.position ?? 0} : {})})
+    return
+  }
+  usePlayer.setState({playing:false, pendingPlay:false})
+  if (phase === 'ended') {
+    useApplePanel.setState({playing:false, started:false, loading:false})
+    if (state.mode === 'repeat-one' || (state.mode === 'repeat-all' && state.queue.length === 1))
+      loadTrack(state.queue[state.index],true)
+    else advance(true)
+    return
+  }
+  useApplePanel.setState({playing:false, loading:false, started:false, issue:phase})
+}
+
+function playInApple(id:string, request:number): void {
+  const state = usePlayer.getState()
+  useApplePanel.setState({ request, active:true, visible:false, loading:true, playing:false,
+    started:false, issue:'', error:'', sheet:false })
+  usePlayer.setState({pendingPlay:true})
+  const fail = () => onAppleTrack({request, state:'failed'})
+  void window.fn.platforms.playApple(appleRegion(), id, request, state.muted ? 0 : state.volume)
+    .then(reply=>{if (!reply?.ok) fail()},fail)
+}
+
+useApplePanel.subscribe((next, prev) => {
+  if (prev.request && !next.request && prev.request === audioRequest)
+    usePlayer.setState({playing:false, pendingPlay:false})
+})
+
 export function pauseForApple(): void {
   const state = usePlayer.getState()
   if (state.playing || state.pendingPlay || !audio.paused) pausePlayback(80)
@@ -1681,7 +1724,8 @@ function pausePlayback(ms: number): void {
 
 function loadTrack(track: Track | undefined, autoplay: boolean, startAt = 0, userAction = true): void {
   if (!track) return
-  if (autoplay && !delegatesApple(track)) stopApplePanel()
+  const internal = delegatesApple(track) && appleInternal()
+  if ((autoplay && !delegatesApple(track)) || (useApplePanel.getState().request && (!internal || !autoplay))) stopApplePanel()
   cancelPlaybackSave()
   const handoff = xHandoffGuard
   xHandoffGuard = false
@@ -1701,7 +1745,7 @@ function loadTrack(track: Track | undefined, autoplay: boolean, startAt = 0, use
   pendingSeek = Number.isFinite(startAt) && startAt > .05 ? startAt : null
   originalLyrics = undefined
   if (delegatesApple(track)) {
-    // 官方播放器有独立的播放进度。自动切歌、恢复队列和删除歌曲都不应弹出网页。
+    // 恢复队列不出声。内置播放沿用 Anc 队列，浏览器模式仅在用户操作时打开。
     assignedRequest = resolvingRequest = -1
     pendingSeek = null
     resetMedia()
@@ -1711,7 +1755,10 @@ function loadTrack(track: Track | undefined, autoplay: boolean, startAt = 0, use
     }
     usePlayer.setState({ playing: false, pendingPlay: false, lyrics: [], previewLyrics: [],
       lyricLoading: false, lyricOffset: 0, audioError: null, duration: 0, currentTime: 0 })
-    if (autoplay && userAction) void openAppleMusic(track).catch(() => {
+    const appleId = track.platformId || pl?.id
+    if (autoplay && internal && appleId && /^[1-9]\d*$/.test(appleId) && typeof window.fn.platforms.playApple === 'function') {
+      playInApple(appleId,requestId)
+    } else if (autoplay && userAction) void openAppleMusic(track).catch(() => {
       if (current()) usePlayer.setState({ audioError: '无法打开 Apple Music，请在音源设置中切换播放方式' })
     })
     return
@@ -1793,6 +1840,17 @@ function advance(auto: boolean, startAt = 0): void {
   // 队列里只剩当前这一首（首次安装 / 只恢复了单曲的旧会话）时没有「下一首」可切，
   // 先去服务端补一条队列，再切歌，避免点了只原地重播
   if (queue.length <= 1) {
+    if (state.source === 'qishui') {
+      if (auto) usePlayer.setState({ playing: false, pendingPlay: false, currentTime: 0 })
+      if (state.sodaQueue) {
+        const request = audioRequest
+        void state.ensureShufflePool().then(() => {
+          const now = usePlayer.getState()
+          if (now.sodaQueue === state.sodaQueue && audioRequest === request && now.queue.length > 1) advance(auto)
+        })
+      }
+      return
+    }
     if (!auto) void extendQueueFromServer()
     else usePlayer.setState({ playing: false, pendingPlay: false, currentTime: 0 })
     return
@@ -1880,6 +1938,13 @@ async function extendQueueFromServer(): Promise<void> {
   advance(false)
 }
 
+function startSodaQueue(station: SodaStation) {
+  return createSodaQueue(station, platformLibrary.sodaRadio, async () => {
+    const { playlists } = await api.sodaHome()
+    return playlists.map(p => playlistStation(p.guid)).filter((s): s is SodaStation => !!s)
+  })
+}
+
 /** 自然顺序排列 [0..n-1] */
 function identityOrder(n: number): number[] {
   return Array.from({ length: n }, (_, i) => i)
@@ -1947,6 +2012,7 @@ interface PlayerState {
   setSource: (s: PlatformSource, seed?: LibrarySeed) => void
 
   queue: Track[]
+  sodaQueue?: ReturnType<typeof createSodaQueue>
   index: number
   /** 实际播放序列（queue 索引的排列）：随机模式为固定乱序，唱片墙左右/队列清单/next/prev 全部以它为准 */
   playOrder: number[]
@@ -2010,10 +2076,10 @@ interface PlayerState {
   browseFromPlayer: (route: Route) => void
   back: () => void
 
-  playQueue: (tracks: Track[], start?: number) => void
-  playCollection: (load: () => Promise<{ list: Track[] }>, action?: 'play' | 'random' | 'roam') => Promise<void>
+  playQueue: (tracks: Track[], start?: number, station?: SodaStation) => void
+  playCollection: (load: () => Promise<{ list: Track[] }>, action?: 'play' | 'random' | 'roam', station?: SodaStation) => Promise<void>
   /** 随机播放整批（歌曲页「随机播放」走这里）：切到随机模式，队列就是这一整批 */
-  playShuffle: (tracks: Track[], start?: number) => void
+  playShuffle: (tracks: Track[], start?: number, station?: SodaStation) => void
   /** 漫游播放：以这批歌打头，立即从曲库补足队列后再走，队列不会只剩一首 */
   playRoam: (tracks: Track[], start?: number, target?: number) => Promise<void>
   playNext: (tracks: Track[]) => void
@@ -2061,8 +2127,10 @@ interface PlayerState {
   setImmQueueOpen: (v: boolean) => void
   setImmersive: (mode: ImmersiveMode) => void
   cycleImmersiveStyle: () => void
-  /** 直接跳到某一档样式（样式切换卡用），不循环 */
-  setImmersiveStyle: (k: ImmStyleKey) => void
+  selectLyricsStyle: (style:
+    | { lyricsView: 'effect'; immersiveStyle: ImmStyleKey }
+    | { lyricsView: 'regular'; nowPlayingStyle: NowPlayingStyle }
+  ) => void
   /** 切空间场景（关 / 影厅），落盘后重开软件仍在 */
   setImmersiveSpace: (k: ImmSpaceKey) => void
   /** 切背景类型（6 格） */
@@ -2093,6 +2161,14 @@ interface PlayerState {
   openInfo: (track: Track) => void
   closeInfo: () => void
   patchConfig: (patch: Partial<AppConfig>) => Promise<void>
+}
+
+// 页面和对应样式一次写入。主进程按顺序保存，不把旧请求的配置快照写回界面。
+async function saveLyricsChoice(patch: Pick<AppConfig, 'lyricsView' | 'nowPlayingStyle' | 'immersiveStyle'>): Promise<void> {
+  try {
+    if ((await window.fn.patchConfig(patch)).ok) return
+  } catch { /* 与主进程通信失败 */ }
+  usePlayer.setState({ audioError: '歌词样式未能保存，请检查磁盘空间或文件权限' })
 }
 
 const fallbackConfig: AppConfig = {
@@ -2287,7 +2363,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     })
   },
 
-  async playCollection(load, action = 'play') {
+  async playCollection(load, action = 'play', station) {
     // 连续点专辑、歌单或换源时，只让最后一次仍然有效的操作替换队列。
     const revision = ++queueRevision
     loadingCollection = revision
@@ -2301,7 +2377,8 @@ export const usePlayer = create<PlayerState>((set, get) => ({
         return
       }
       if (action === 'roam') await get().playRoam(list)
-      else get().playQueue(list, action === 'random' ? Math.floor(Math.random() * list.length) : 0)
+      else if (station && action === 'random') get().playShuffle(list, undefined, station)
+      else get().playQueue(list, action === 'random' ? Math.floor(Math.random() * list.length) : 0, station)
     } catch {
       if (valid()) set({ audioError: '未能加载歌曲，请检查音源连接后重试' })
     } finally {
@@ -2309,35 +2386,41 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     }
   },
 
-  playQueue(tracks, start = 0) {
+  playQueue(tracks, start = 0, station) {
     if (!tracks.length) return
     consecutiveErrors = 0
     ++queueRevision
     const safeStart = Number.isInteger(start) ? Math.min(Math.max(start, 0), tracks.length - 1) : 0
     const { mode } = get()
     const order = buildOrder(mode, tracks.length, safeStart)
-    set({ queue: tracks, index: safeStart, playOrder: order, showQueue: false })
+    const sodaQueue = station && get().source === 'qishui' ? startSodaQueue(station) : undefined
+    set({ queue: tracks, index: safeStart, playOrder: order, showQueue: false, sodaQueue })
     loadTrack(tracks[safeStart], true)
     // 随机模式下队列太短会「随机到没歌可播」，后台补到 100 首（不阻塞当前播放）
-    if (mode === 'shuffle' && tracks.length < 100) void get().ensureShufflePool(100)
+    if (sodaQueue || (mode === 'shuffle' && tracks.length < 100)) void get().ensureShufflePool(100)
   },
 
   /** 随机播放整批：切随机模式，队列直接是这一整批（歌曲页就是整个曲库），起点随机 */
-  playShuffle(tracks, start) {
+  playShuffle(tracks, start, station) {
     if (!tracks.length) return
     consecutiveErrors = 0
-    const at = start ?? Math.floor(Math.random() * tracks.length)
+    let at = start ?? Math.floor(Math.random() * tracks.length)
+    if (station && start == null && tracks.length > 1 && get().queue[get().index]?.guid === tracks[at].guid) {
+      at = (at + 1 + Math.floor(Math.random() * (tracks.length - 1))) % tracks.length
+    }
     ++queueRevision
     const safeStart = Number.isInteger(at) ? Math.min(Math.max(at, 0), tracks.length - 1) : 0
-    set({ mode: 'shuffle' })
+    const sodaQueue = station && get().source === 'qishui' ? startSodaQueue(station) : undefined
     void window.fn.patchConfig({ playMode: 'shuffle' })
     set({
+      mode: 'shuffle', sodaQueue,
       queue: tracks,
       index: safeStart,
       playOrder: buildOrder('shuffle', tracks.length, safeStart),
       showQueue: false
     })
     loadTrack(tracks[safeStart], true)
+    if (sodaQueue) void get().ensureShufflePool()
   },
 
   /** 漫游播放（拼贴墙点封面走这里）：先播这一批，再立刻补池，避免「队列里只有一首」 */
@@ -2399,6 +2482,14 @@ export const usePlayer = create<PlayerState>((set, get) => ({
   toggle() {
     const { queue, index, playing, pendingPlay, currentTime } = get()
     if (!queue.length || index < 0) return
+    const panel = useApplePanel.getState()
+    if (panel.request && panel.request === audioRequest && appleInternal()) {
+      if (pendingPlay) { stopApplePanel(); return }
+      if (panel.started) {
+        window.fn.platforms.appleCommand(playing ? 'pause' : 'resume')
+        return
+      }
+    }
     if (delegatesApple(queue[index]) && !playing && !pendingPlay) {
       loadTrack(queue[index], true)
       return
@@ -2424,6 +2515,18 @@ export const usePlayer = create<PlayerState>((set, get) => ({
   async ensureShufflePool(target = 100): Promise<void> {
     const { queue, index, mode, source } = get()
     const origin = queue[index]
+    if (source === 'qishui') {
+      // Only recommendations and stations continue. Keep a specific playlist or favorites finite.
+      const session = get().sodaQueue
+      if (!session || (mode !== 'shuffle' && mode !== 'order')) return
+      const revision = queueRevision
+      const library = sourceRevision()
+      return session.ensure(() => {
+        const s = get()
+        return s.sodaQueue === session && revision === queueRevision && sourceRevision() === library &&
+          s.source === source && s.mode === mode && s.queue[s.index]?.sourcePlatform === 'qishui' ? s : undefined
+      }, change => set(change), mode === 'shuffle')
+    }
     if (!origin || origin.localPath || (origin.sourcePlatform ?? 'fnos') !== source || queue.length >= target) return
     const revision = queueRevision
     const current = (): boolean => revision === queueRevision && get().source === source && get().mode === mode
@@ -2541,6 +2644,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
       queue?: Track[]
       index?: number
       playOrder?: number[]
+      sodaStation?: SodaStation
       mode?: PlayMode
     } | null = null
     try {
@@ -2578,7 +2682,9 @@ export const usePlayer = create<PlayerState>((set, get) => ({
       new Set(order).size === queue.length && order.every(i => Number.isInteger(i) && i >= 0 && i < queue.length)
       ? order : buildOrder(mode, queue.length, index)
     ++queueRevision
-    set({ queue, index, playOrder, mode })
+    const sodaQueue = st.source === 'qishui' && isSodaStation(saved.sodaStation)
+      ? startSodaQueue(saved.sodaStation) : undefined
+    set({ queue, index, playOrder, mode, sodaQueue })
     // 进度由本次 loadedmetadata 一次性落位。此后用户拖动或切歌都优先于恢复点。
     loadTrack(queue[index], false, pos)
   },
@@ -2647,6 +2753,10 @@ export const usePlayer = create<PlayerState>((set, get) => ({
 
   seek(t) {
     if (!Number.isFinite(t)) return
+    if (useApplePanel.getState().request && useApplePanel.getState().request === audioRequest) {
+      if (get().duration > 0) window.fn.platforms.appleCommand({seek:Math.max(0,Math.min(t,get().duration))})
+      return
+    }
     seekGeneration++
     /* v2.11.1：手动拖进度条就放弃这次叠化 —— 不然入声还在放，接力定时器会把歌提前切走 */
     if (xActive || xHandoffGuard || xPending) cancelCrossfade()
@@ -2681,6 +2791,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     /* v2.10.192：过渡增益若正好被「暂停淡出」压到 0，手调音量后必须立刻抬回 1，
        否则会出现「音量条拉到 80% 却完全没声音」的假故障 */
     if (!audio.paused && !xActive && !pausing) setFadeGain(1)
+    if (useApplePanel.getState().request) window.fn.platforms.appleCommand({volume:vol})
     set({ volume: vol, muted: false })
     if (volumeTimer) window.clearTimeout(volumeTimer)
     volumeTimer = window.setTimeout(() => {
@@ -2697,6 +2808,7 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     const next = !get().muted
     audio.muted = next
     if (xAudio) xAudio.muted = next
+    if (useApplePanel.getState().request) window.fn.platforms.appleCommand({volume:next ? 0 : get().volume})
     set({ muted: next })
   },
 
@@ -2799,6 +2911,10 @@ export const usePlayer = create<PlayerState>((set, get) => ({
   },
 
   setLyricsVisible(v) {
+    if (v && get().config.lyricsView === 'effect') {
+      get().setImmersive('window')
+      return
+    }
     set({ showLyrics: v })
   },
 
@@ -2865,10 +2981,16 @@ export const usePlayer = create<PlayerState>((set, get) => ({
   },
 
   setImmersive(mode) {
+    const { config, immersive } = get()
+    const showLyrics = !mode && (immersive === 'editor' || immersive === 'window' || immersive === 'expanded')
+    // 打开面板不改偏好。主动从特效返回普通歌词时才切回普通页，Esc 收起时保留选择。
+    const view = showLyrics ? 'regular' : mode && mode !== 'editor' ? 'effect' : config.lyricsView
+    const changed = view !== config.lyricsView
     set({
-      immersive: mode, immQueueOpen: false, showQueue: false,
-      showLyrics: !mode && (get().immersive === 'window' || get().immersive === 'expanded')
+      immersive: mode, immQueueOpen: false, showQueue: false, showLyrics,
+      config: changed ? { ...config, lyricsView: view } : config
     })
+    if (changed) void saveLyricsChoice({ lyricsView: view })
   },
 
   /** 循环切换全屏特效风格，并记住上次选择 */
@@ -2876,15 +2998,25 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     const order = IMM_STYLE_KEYS
     const cur = get().immersiveStyle
     const next = order[(order.indexOf(cur) + 1) % order.length]
-    set({ immersiveStyle: next })
-    void window.fn.patchConfig({ immersiveStyle: next })
+    get().selectLyricsStyle({ lyricsView: 'effect', immersiveStyle: next })
   },
 
-  /** 样式切换卡：直接点某一档，立刻切过去并落盘 */
-  setImmersiveStyle(k: ImmStyleKey) {
-    if (get().immersiveStyle === k) return
-    set({ immersiveStyle: k })
-    void window.fn.patchConfig({ immersiveStyle: k })
+  // 只在选中卡片时切换播放页，浏览标签不影响选择。editor 表示普通歌词上方的面板。
+  selectLyricsStyle(style) {
+    const { config, immersive, immersiveStyle } = get()
+    const effect = style.lyricsView === 'effect'
+    const changed = config.lyricsView !== style.lyricsView ||
+      (effect ? style.immersiveStyle !== immersiveStyle : style.nowPlayingStyle !== config.nowPlayingStyle)
+    // 点已高亮的卡片也能切换歌词类型。弹窗始终挂载，可以继续点其他卡片。
+    let mode = immersive
+    if (effect && immersive === 'editor') mode = 'window'
+    if (!effect && immersive) mode = 'editor'
+    set({
+      immersive: mode,
+      immersiveStyle: effect ? style.immersiveStyle : immersiveStyle,
+      config: { ...config, ...style }
+    })
+    if (changed) void saveLyricsChoice(style)
   },
 
   /** 场景切换：影院 / 无空间，二维的另一半，落盘后重开软件仍在 */
@@ -3198,7 +3330,7 @@ function savePlayback(force = false): void {
   const queue = full ? st.queue : order.slice(start, start + 200).map(i => st.queue[i])
   try {
     localStorage.setItem('anc:last-session', JSON.stringify({
-      track: cur, time, queue,
+      track: cur, time, queue, sodaStation: st.sodaQueue?.station,
       index: full ? st.index : pos - start, playOrder: full ? order : identityOrder(queue.length), mode: st.mode
     }))
   } catch {
@@ -3209,6 +3341,10 @@ function savePlayback(force = false): void {
   persistedRequest = audioRequest
 }
 usePlayer.subscribe((s, prev) => {
+  // Covers queue jumps, crossfades, mode changes and resuming a saved station.
+  if (s.sodaQueue && s.playing && (s.index !== prev.index || !prev.playing || s.mode !== prev.mode)) {
+    void s.ensureShufflePool()
+  }
   // 单纯探测码率也会替换 queue，不必为此重写整个播放列表。
   if (s.mode !== prev.mode || s.playOrder !== prev.playOrder || s.queue.length !== prev.queue.length) {
     schedulePlaybackSave()

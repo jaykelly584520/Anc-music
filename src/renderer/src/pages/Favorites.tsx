@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
 import {
-  canSync, choosePlaylist, deviceLikes, favoriteKey, favoritePlaylist, hasAccount,
+  canSync, deviceLikes, favoriteKey, hasAccount,
   likesNote, syncFavorites, useAccountVersion, useLikes
 } from '../favoriteActions'
 import { favoritePlaylistId } from '../favoriteData'
@@ -31,18 +31,16 @@ export default function Favorites() {
 function Shelf({source}: {source: PlatformSource}) {
   const title = sourceTitle(source)
   const likeRev = useLikes()
-  const syno = source === 'audiostation'
   const linked = hasAccount(source)
   const active = canSync(source)
   const key = favoriteKey(source) + ':playlist'
   const [playlist, setPlaylist] = useState(() => {
-    try { return syno ? favoritePlaylist() : localStorage.getItem(key) || '' } catch { return '' }
+    try { return localStorage.getItem(key) || '' } catch { return '' }
   })
   const [query, setQuery] = useState('')
   const [sort,setSort] = useState<SortKey>('default')
   const [input, setInput] = useState('')
   const [message, setMessage] = useState('')
-  const [lists, setLists] = useState<{name:string; id:string}[]>([])
   const [loading, setLoading] = useState(false)
   const [extra, setExtra] = useState<Track[]>([])
   const [refresh, setRefresh] = useState(0)
@@ -51,7 +49,7 @@ function Shelf({source}: {source: PlatformSource}) {
   const play = usePlayer(s => s.playQueue)
   const shuffle = usePlayer(s => s.playShuffle)
   const navigate = usePlayer(s => s.navigate)
-  const tabs: [Tab, string][] = [['account', source !== 'apple' && (linked || source === 'fnos' || syno) ? title + '收藏' : '本机喜欢']]
+  const tabs: [Tab, string][] = [['account', source !== 'apple' && (linked || source === 'fnos') ? title + '收藏' : '本机喜欢']]
   if (['netease','qq','kugou'].includes(source)) tabs.push(['linked', '关联歌单'])
   tabs.push(['local', '本地音乐'])
   const localVersion = tab === 'local' ? likeRev : 0
@@ -65,16 +63,6 @@ function Shelf({source}: {source: PlatformSource}) {
     if (tab !== 'local') return
     return window.fn.local.onLocalChanged(reload)
   }, [tab])
-  useEffect(() => {
-    if (!syno || !linked || tab !== 'account') return
-    let done = false
-    void window.fn.platforms.favoritePlaylists().then(result => {
-      if (done) return
-      if (!result?.ok) setMessage(result?.msg || '无法列出个人歌单，请检查连接。')
-      else setLists(result.data)
-    }).catch(() => { if (!done) setMessage('无法列出个人歌单，请检查连接。') })
-    return () => { done = true }
-  }, [syno,linked,tab,refresh])
   useEffect(() => {
     let done = false
     if (!canRead) { setLoading(false); return }
@@ -97,9 +85,8 @@ function Shelf({source}: {source: PlatformSource}) {
   }, [source, tab, playlist, refresh, localVersion, canRead])
   function bind(value: string) {
     try {
-      const id = syno ? lists.find(l => l.id === value)?.id : favoritePlaylistId(source, value)
-      if (value && !id) { setMessage('请选择个人歌单，或输入此平台的歌单编号或完整链接。'); return }
-      if (syno) { choosePlaylist(id || ''); return }
+      const id = favoritePlaylistId(source, value)
+      if (value && !id) { setMessage('请输入此平台的歌单编号或完整链接。'); return }
       if (id) localStorage.setItem(key, id)
       else localStorage.removeItem(key)
       setPlaylist(id || ''); setInput(''); setMessage(''); setExtra([])
@@ -119,8 +106,7 @@ function Shelf({source}: {source: PlatformSource}) {
   const info = tab === 'local' ? '本地文件的喜欢仅保存在这台设备。'
     : tab === 'linked' ? '查看指定歌单。点红心会加入喜欢，解除关联会保留原歌单。'
     : source === 'apple' ? '本页显示本机标记。账号收藏请在 Apple Music 资料库的「喜爱的歌曲」播放列表中查看。'
-    : !linked ? source === 'fnos' || syno ? '登录后可同步服务器的喜欢。' : '未登录，喜欢仅保存在本机。登录后将显示账号收藏，访客收藏不会自动上传。'
-    : syno ? '选定一张个人歌单后，点红心会同步添加或移除这张歌单中的歌曲。解除关联会保留歌单。'
+    : !linked ? source === 'fnos' ? '登录后可同步服务器的喜欢。' : '未登录，喜欢仅保存在本机。登录后将显示账号收藏，访客收藏不会自动上传。'
     : '已关联' + title + '。点红心会同时更改本机喜欢和账号收藏。'
   return <section className="likes-page">
     <div className="page-head">
@@ -144,12 +130,9 @@ function Shelf({source}: {source: PlatformSource}) {
       <input type="search" value={query} aria-label="在喜欢的歌曲中搜索" placeholder="搜索歌名、歌手、专辑" onChange={e => setQuery(e.target.value)} /></div>}
     </div>
     <div className="likes-help">{info}</div>
-    {(tab === 'linked' || syno && linked && tab === 'account') && <form className="likes-bind" onSubmit={e => { e.preventDefault(); bind(input.trim()) }}>
-      {syno ? <select value={input} aria-label="选择群晖个人歌单" onChange={e => setInput(e.target.value)}>
-        <option value="">{lists.find(p => p.id === playlist)?.name || '选择群晖个人歌单'}</option>
-        {lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-      </select> : <input value={input} onChange={e => setInput(e.target.value)} placeholder={title + '歌单编号或完整链接'} aria-label="歌单链接或编号"/>}
-      <button className="btn btn-primary" type="submit" disabled={loading || !input.trim()}>{syno ? '设为喜欢歌单' : playlist ? '更换歌单' : '关联歌单'}</button>
+    {tab === 'linked' && <form className="likes-bind" onSubmit={e => { e.preventDefault(); bind(input.trim()) }}>
+      <input value={input} onChange={e => setInput(e.target.value)} placeholder={title + '歌单编号或完整链接'} aria-label="歌单链接或编号"/>
+      <button className="btn btn-primary" type="submit" disabled={loading || !input.trim()}>{playlist ? '更换歌单' : '关联歌单'}</button>
       {playlist && <button className="btn btn-ghost" type="button" disabled={loading} onClick={() => bind('')}>解除关联</button>}
     </form>}
     {tab === 'account' && source === 'apple' && <button className="btn btn-primary" onClick={() => void openAppleMusic('library').catch(() => setMessage('无法打开 Apple Music 资料库'))}>打开 Apple Music 资料库</button>}
@@ -159,7 +142,7 @@ function Shelf({source}: {source: PlatformSource}) {
       <button className="ac-link" onClick={() => navigate({name:'settings'})}>音源与账号</button></div>}
     {tracks.length ? <TrackList tracks={tracks} currentGuid={currentGuid} onPlay={i => play(tracks,i)} />
       : loading ? <div className="loading"><div className="spinner"/>正在读取收藏…</div>
-      : !notice && (canRead || tab === 'account' && !syno && source !== 'fnos') ? <div className="likes-empty">
+      : !notice && (canRead || tab === 'account' && source !== 'fnos') ? <div className="likes-empty">
         <IconHeart size={32}/>{rows.length ? '未找到匹配的歌曲' : tab === 'linked' ? '关联的歌单还没有歌曲' : '点歌曲旁的心形，喜欢的歌就会出现在这里。'}
       </div> : null}
   </section>

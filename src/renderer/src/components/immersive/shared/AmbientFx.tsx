@@ -94,7 +94,6 @@ export default memo(function AmbientFx({
     /* 底部光带：亮度随低频能量变，缓存 12 档渐变，不再每帧新建 */
     let bandGrad: CanvasGradient | null = null
     let bandKey = ''
-    let bandH = 0
 
     const spawn = (w: number, h: number, energy: number): void => {
       // 强度 0.4–2：只调光尘数量与速度，不动主画面亮度，避免糊成一片
@@ -158,7 +157,6 @@ export default memo(function AmbientFx({
         bandGrad.addColorStop(0, 'rgba(0,0,0,0)')
         bandGrad.addColorStop(1, `rgba(255,255,255,${(0.03 + (bucket / 11) * 0.05).toFixed(3)})`)
         bandKey = `${bucket}|${h}`
-        bandH = h
       }
       ctx.fillStyle = bandGrad
       ctx.fillRect(0, h * 0.72, w, h * 0.28)
