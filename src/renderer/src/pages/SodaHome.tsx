@@ -7,6 +7,7 @@ import { useAsync } from '../hooks'
 import { usePlayer } from '../store'
 import { artistNames, coverKey } from '../utils'
 import type { Playlist, Track } from '../types'
+import { stationHue } from '../stationArtwork'
 import Cover from '../components/Cover'
 import HeartButton from '../components/HeartButton'
 import PlayingIndicator from '../components/PlayingIndicator'
@@ -65,10 +66,14 @@ function Stations({ stations }: { stations: Playlist[] }) {
       {(expanded ? selected : selected.slice(0, stationPreview)).map(p => {
         const channel = playlistStation(p.guid)!
         return <div className="soda-station" key={p.guid} data-active={current === channel}
-          style={{'--hue': (Number(channel.slice(-5).replace(/\D/g, '')) * 137.5) % 360} as React.CSSProperties}>
+          style={{'--hue': stationHue(channel)} as React.CSSProperties}>
           <button title={'播放' + p.name + '电台'} className="soda-station-play"
             onClick={() => void play(async () => ({list:await platformLibrary.sodaRadio(channel)}), 'play', channel)}>
-            <span className="soda-frequency" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/><IconPlay size={14}/></span>
+            <span className="soda-frequency" aria-hidden="true">
+              <i/><i/><i/><i/><i/><i/><i/>
+              {p.coverId && current !== channel && <Cover coverId={p.coverId} size={64}/>}
+              <IconPlay size={14}/>
+            </span>
             <span>{p.name}</span>
           </button>
           <button className="soda-icon" title={'查看' + p.name + '曲目'}

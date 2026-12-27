@@ -1,0 +1,36 @@
+.station-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  color: white;
+  --station-tint: calc(var(--hue) * .65 + 104);
+  background:
+    radial-gradient(ellipse at 10% 0%, hsl(var(--hue) 68% 71% / .62), transparent 65%),
+    radial-gradient(ellipse at 88% 104%, hsl(var(--station-tint) 66% 58% / .7), transparent 66%),
+    linear-gradient(145deg, hsl(var(--hue) 48% 32%), hsl(var(--station-tint) 48% 14%));
+  box-shadow: inset 0 0 0 1px #ffffff14;
+  border-radius: inherit;
+}
+.station-art::before {
+  content: '';
+  position: absolute;
+  width: 156%;
+  height: 79%;
+  border-radius: 50%;
+  transform: rotate(calc(var(--hue) * 2deg)) translateY(15%);
+  background: linear-gradient(170deg, #ffffff19, transparent 44%);
+  box-shadow: 0 -1px #ffffff29, 0 -7px #ffffff09, 0 -16px #ffffff08, 0 -28px #ffffff06;
+}
+.card .art .station-art > img, .detail-art .station-art > img, .station-art > svg {
+  position: relative;
+  width: 40%;
+  height: 40%;
+  grid-area: 1 / 1;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 8px #080c2733);
+}
+.station-art > img:not([src]) { visibility: hidden }
+.station-art > img[src] + svg { display: none }

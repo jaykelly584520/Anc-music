@@ -1,4 +1,10 @@
-/** 汽水只返回电台名称和编号。以编号确定配色与声波，始终在本地绘制。 */
+export function stationHue(station: string): number {
+  // 从青色过渡到暖橙，避开白色图标难以辨认的亮黄和黄绿。
+  const id = Number(station.slice(6).slice(-5))
+  return 150 + (id * 71) % 240
+}
+
+/** 汽水未提供有效图标时，按电台编号生成本地备用封面。 */
 const pairs = [
   ['#18223c', '#a8b9f4', '#f7dbc3'], ['#452637','#eb9482','#ffe1aa'],
   ['#183a42','#65c5b7','#eee6bd'], ['#332445','#cf98c8','#ffcf9e'],

@@ -155,3 +155,56 @@ test('汽水推荐模式与电台分类透传，去重并拒绝旧会话返回',
   pending.resolve([song])
   await assert.rejects(previous,/账号已切换/)
 })
+
+test('汽水场景目录只读一次，首页、详情与曲目列表共用图标，异常或缺图时保留本地图案', async t=>{
+  const direct='https://img.douyinpic.com/jazz.png'
+  const base='https://img.douyinpic.com/'
+  const scene=(id,text,url_info)=>({entity:{feed_mode:{scene_mode:{scene_mode_id:id},text,url_info}}})
+  const feed_mode=[
+    scene(1,'爵士',direct),
+    scene(1,'重复',base+'second.png'),
+    scene(2,'夜晚',{urls:['https://invalid.example/',base],uri:'icons/night',template_prefix:'thumb'}),
+    scene(3,'通勤',{urls:[base+'commute.png']}),
+    scene(4,'缺图'),
+    scene(5,'非安全地址','http://img.douyinpic.com/icon.png'),
+    scene(6,'仿冒地址',{urls:['https://img.douyinpic.com.invalid/icon.png']}),
+    scene(7,'缺少路径',{urls:[base]}),
+    scene(8,'异常端口', 'https://img.douyinpic.com:8080/icon.png')
+  ]
+  const network=t.mock.method(globalThis,'fetch',async()=>{throw new Error('测试不允许联网')})
+  let catalogReads=0
+  const bridge=connectFoliumQishui({get:()=>'',set(){},clear(){}},{available:()=>false},async url=>{
+    if (url.pathname.endsWith('/client/token/get/')) return Response.json({client_token:'fixture'})
+    assert.ok(url.pathname.endsWith('/feed/mode/'))
+    catalogReads++
+    return Response.json({data:{feed_mode_block:[{title:'情景',feed_mode}]}})
+  })
+  const calls=[]
+  const api=makeSodaLibrary({...bridge,capabilities:{
+    ...bridge.capabilities,
+    'explore@1':{getFeed:async()=>({sections:[{items:[{kind:'song',song}]}]})},
+    'recommendations@1':{...bridge.capabilities['recommendations@1'],
+      getPersonalFm:async opts=>{calls.push(opts);return [song,song]}}
+  }})
+  // Folium caches the scene catalog at module scope. Clear it on this mock connection only.
+  t.after(()=>api.logout())
+  const {playlists}=await api.home()
+  assert.deepEqual(playlists.map(p=>p.id),Array.from({length:8},(_,i)=>'scene-'+(i+1)))
+  assert.equal(playlists[0].name,'爵士')
+  assert.ok(playlists.every(p=>p.radioGroup==='情景'))
+  assert.deepEqual(playlists.map(p=>p.cover),[
+    direct,base+'icons/night~thumb-image.image',base+'commute.png','','','','',''
+  ])
+  for(const p of playlists) {
+    const meta=await api.playlistMeta(p.id)
+    const list=await api.playlistTracks(p.id)
+    assert.equal(meta.cover,p.cover)
+    assert.equal(list.cover,p.cover)
+    assert.deepEqual(list.tracks.map(track=>track.cover),[song.album.coverUrl])
+    if(!p.cover) assert.match(coverUrl(0,'pl:qishui:p:'+p.id),/^data:image\/svg\+xml/)
+  }
+  assert.deepEqual(calls,playlists.map(p=>({mode:'SCENE_RCMD',submode:p.id.slice(6)})))
+  assert.deepEqual((await api.home()).playlists,playlists)
+  assert.equal(catalogReads,1)
+  assert.equal(network.mock.callCount(),0)
+})

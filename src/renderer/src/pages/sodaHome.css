@@ -62,14 +62,17 @@
 }
 .soda-station:is(:hover,[data-active=true]) {box-shadow:inset 0 0 0 1px hsla(var(--hue),72%,71%,.52)}
 .soda-station-play { height:100%; padding-left:clamp(12px,1cqw,20px); font-weight:610;gap:clamp(8px,.85cqw,16px) }
-.soda-frequency { width:32px; height:32px; display:flex; gap:2px; align-items:center; justify-content:center;flex:none; color:color-mix(in srgb,hsl(var(--hue),82%,64%) 65%,var(--text)) }
+.soda-frequency { position:relative; width:32px; height:32px; display:flex; gap:2px; align-items:center; justify-content:center;flex:none; color:color-mix(in srgb,hsl(var(--hue),82%,64%) 65%,var(--text)) }
 .soda-frequency i { width:2px; height:7px; border-radius:4px;background:currentColor }
 .soda-frequency i:nth-child(2),.soda-frequency i:nth-child(6){height:14px}
 .soda-frequency i:nth-child(3),.soda-frequency i:nth-child(5){height:21px}
 .soda-frequency i:nth-child(4){height:29px}
 .soda-station:nth-child(even) .soda-frequency i:nth-child(4) {height:11px}
 .soda-station:nth-child(3n) .soda-frequency i:nth-child(2) {height:26px}
-.soda-frequency svg,.soda-station-play:hover i {display:none}
+.soda-frequency img { position:absolute; width:28px; height:28px; object-fit:contain }
+[data-theme='light'] .soda-frequency img { filter:brightness(.3) }
+.soda-frequency:has(img[src]) i,.soda-frequency svg,.soda-station-play:hover i {display:none}
+.soda-station-play:hover .soda-frequency img { visibility:hidden }
 .soda-station-play:hover svg {display:block}
 @container (max-width:1250px) {
   .soda-station-grid {grid-template-columns:repeat(4,minmax(0,1fr))}

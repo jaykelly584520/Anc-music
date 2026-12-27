@@ -95,6 +95,10 @@ export async function testPreferences({root, settle, frame}) {
   window.fn.app.openLicenses=async (...args)=>{check(!args.length,'fixed license directory');actions.push('licenses');return {ok:true}}
   window.fn.platforms.openApple=async url=>{actions.push('app '+url);return {ok:true}}
   window.fn.app.openExternal=async url=>{actions.push('browser '+url);return {ok:true}}
+  if(new URLSearchParams(location.search).get('samples')==='stations') {
+    const {testStations}=await import('./sodaHome.jsx')
+    return testStations({root,Preview,usePlayer,settle,snap,check,click,$,$$})
+  }
   if(new URLSearchParams(location.search).get('samples')==='soda') {
     const {testSodaHome}=await import('./sodaHome.jsx')
     return testSodaHome({root,Preview,usePlayer,settle,snap,check,click,$,$$})

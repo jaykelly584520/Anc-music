@@ -40,6 +40,22 @@ function image(raw?: string): string {
       /\.(byteimg\.com|douyinpic\.com|douyinstatic\.com|pstatp\.com)$/i.test(u.hostname) ? u.href : ''
   } catch { return '' }
 }
+function sceneImage(info: unknown): string {
+  if (typeof info === 'string') return image(info)
+  if (!info || typeof info !== 'object') return ''
+  const { urls, uri, template_prefix: prefix } = info as { urls?: unknown; uri?: unknown; template_prefix?: unknown }
+  if (!Array.isArray(urls)) return ''
+  for (const raw of urls) {
+    const base = typeof raw === 'string' && image(raw)
+    if (!base) continue
+    if (!base.endsWith('/')) return base
+    if (typeof uri === 'string' && uri) {
+      const suffix = typeof prefix === 'string' && prefix ? '~' + prefix + '-image.image' : ''
+      return image(base + uri + suffix)
+    }
+  }
+  return ''
+}
 export function sodaTrack(song: FoliumSong): LibTrack {
   const artists = song.artists.filter(a => a.name)
   const duration = Number.isFinite(song.durationMs) && song.durationMs > 0 ? song.durationMs : 0
@@ -187,7 +203,8 @@ export function makeSodaLibrary(bridge: ReturnType<typeof connectFoliumQishui>) 
     const { scenes, categories } = await read(fm.getPersonalFmCatalog())
     const groups = new Map(categories?.map(c => [c.id, c.label]))
     return scenes.map(scene => ({ id: 'scene-' + requireId(scene.id), name: scene.label,
-      cover: '', platform: 'qishui', creator: '汽水电台', radioGroup: groups.get(scene.category ?? '') }))
+      cover: sceneImage(bridge.sceneIcon?.(scene.id)), platform: 'qishui',
+      creator: '汽水电台', radioGroup: groups.get(scene.category ?? '') }))
   }
   // Each FM call asks the platform for a fresh batch, independent of the home snapshot.
   async function radio(station: unknown): Promise<LibTrack[]> {
@@ -332,7 +349,7 @@ export function makeSodaLibrary(bridge: ReturnType<typeof connectFoliumQishui>) 
     if (id.startsWith('scene-')) {
       const scene = (await scenes()).find(p => p.id === id)
       if (!scene) throw new Error('汽水电台已更新，请刷新歌单')
-      return { name: scene.name, cover: '', count: 0, creator: scene.creator }
+      return { name: scene.name, cover: scene.cover, count: 0, creator: scene.creator }
     }
     if (id !== 'recent-played') requireId(id)
     const item = known.get(id) ?? await read(catalog.getPlaylistDetail(id))

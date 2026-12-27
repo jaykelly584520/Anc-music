@@ -3,6 +3,62 @@ import {toTrack} from '../../src/renderer/src/platformLibrary'
 import {setSource} from '../../src/renderer/src/source'
 import {resetLibraryCache} from '../../src/renderer/src/api'
 
+// Exercise the same platform conversions on the station grid and in the detail view.
+export async function testStations({root,Preview,usePlayer,settle,snap,check,click,$,$$}) {
+  const sample=await fetch('http://127.0.0.1:27890/sample').then(r=>r.ok?r.json():[])
+  const rows=sample.length ? sample : ['深夜 EMO','助眠模式','驾车','通勤必听'].map((name,i)=>({id:i+1,name}))
+  const platform='qishui'
+  const ok=data=>({ok:true,data})
+  const playlists=rows.map(({name,id},i)=>({platform,id:'scene-'+id,name,cover:'art-'+i}))
+  const songs=[{platform,id:'1357',title:'夜色',artist:'山间',duration:196000,cover:'art-1'}]
+  window.fn.platforms.libHome=async()=>ok({songs,playlists,albums:[]})
+  window.fn.platforms.libPlaylistMeta=async(_,id)=>ok(playlists.find(p=>p.id===id))
+  window.fn.platforms.libPlaylistTracks=async()=>ok({tracks:songs})
+  window.fn.platforms.sodaRadio=async()=>ok([])
+  setSource(platform)
+  document.documentElement.dataset.theme='dark'
+  usePlayer.setState({source:platform,proxyPort:27890,route:{name:'playlists'}})
+  root.render(<Preview/>)
+  await settle(1100)
+  const images=$$('.card .station-art img')
+  check(images.length===rows.length,'station grid missing artwork')
+  for (const img of images) {
+    if(!img.naturalWidth) {
+      img.scrollIntoView({block:'nearest'})
+      await settle(200)
+    }
+    check(img.naturalWidth && img.width>0 && img.width<img.parentElement.clientWidth/2,'station icon sizing')
+  }
+  $('.content-scroll').scrollTop=0
+  await snap('stations-grid')
+  const artId=img=>new URL(img.src).searchParams.get('coverId')
+  const icon=artId(images[1])
+  await click(images[1])
+  await settle(280)
+  await snap('stations-detail')
+  const hero=$('.detail-art .station-art img')
+  check(hero?.naturalWidth && icon && artId(hero)===icon && hero.width<hero.parentElement.clientWidth/2,'station detail artwork')
+  document.documentElement.dataset.theme='light'
+  usePlayer.setState({route:{name:'home'}})
+  await settle(600)
+  $('.soda-stations')?.scrollIntoView()
+  await settle(300)
+  check($('.soda-frequency img')?.naturalWidth,'home station artwork')
+  await snap('stations-home')
+  playlists.splice(0,playlists.length,
+    {platform,id:'scene-401',name:'缺图',cover:''},
+    {platform,id:'scene-402',name:'图片加载失败',cover:'broken-art'},
+    {platform,id:'404',name:'普通歌单',cover:'art-0'})
+  resetLibraryCache()
+  usePlayer.setState({route:{name:'playlists'}})
+  await settle(950)
+  const cards=$$('.card .art')
+  check(cards[0].querySelector('img')?.src.startsWith('data:image/svg+xml'),'local station fallback')
+  check(cards[1].querySelector('.station-art svg')?.getBoundingClientRect().width>0,'failed icon fallback')
+  check(!cards[2].querySelector('.station-art') && cards[2].querySelector('img')?.naturalWidth,'regular playlist')
+  await snap('stations-fallback')
+}
+
 // Test the actual library conversion and queue but never request a media stream.
 export async function testSodaHome({root,Preview,usePlayer,settle,snap,check,click,$,$$}) {
   const state=usePlayer.getState

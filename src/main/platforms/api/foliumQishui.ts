@@ -100,6 +100,8 @@ type Request = (op: string, params: unknown) => Promise<unknown>
 
 export function connectFoliumQishui(store: Store, seal: Seal, transport: typeof fetch = fetch) {
   const issued = new Set<string>()
+  // Folium 的场景目录只暴露名称和分类。保留同一次 feed_modes 的图片，跟随目录一起更新。
+  const sceneIcons = new Map<string, unknown>()
   let request: Request | undefined
   let capabilities: FoliumCapabilities | undefined
   const entry = (key: string): string => {
@@ -152,15 +154,29 @@ export function connectFoliumQishui(store: Store, seal: Seal, transport: typeof 
     rpc: {
       call(name: string, op: string, params?: unknown) {
         if (name !== 'request' || !CALLS.has(op) || !request) throw new Error('汽水不支持这项操作')
-        return request(op, params)
+        const result = request(op, params)
+        if (op !== 'feed_modes') return result
+        return result.then(reply => {
+          const rows = (reply as { data?: unknown } | null)?.data
+          if (Array.isArray(rows)) {
+            sceneIcons.clear()
+            for (const row of rows) {
+              if (typeof row?.id === 'string' && row.name && !sceneIcons.has(row.id)) {
+                sceneIcons.set(row.id, row.coverUrl)
+              }
+            }
+          }
+          return reply
+        })
       }
     }
   })
   if (!capabilities || !request) throw new Error('汽水音源初始化失败')
   return {
     capabilities: capabilities as FoliumCapabilities,
+    sceneIcon: (id: string) => sceneIcons.get(id),
     hasAccount: () => !!store.get('qishui:session'),
-    forget: () => { issued.clear(); store.clear('qishui:session') },
+    forget: () => { issued.clear(); sceneIcons.clear(); store.clear('qishui:session') },
     takeMedia(url: string) {
       if (!issued.delete(url)) return false
       try {

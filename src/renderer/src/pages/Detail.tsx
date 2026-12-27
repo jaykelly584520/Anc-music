@@ -2,7 +2,7 @@ import { playlistStation } from '../../../shared/sodaRadio'
 import { api } from '../api'
 import { openAppleMusic, useAppleMode } from '../applePlayback'
 import TrackList from '../components/TrackList'
-import Cover from '../components/Cover'
+import CollectionCover from '../components/CollectionCover'
 import { useAsync } from '../hooks'
 import { usePlayer } from '../store'
 import type { Album, Artist, Playlist, Track } from '../types'
@@ -86,7 +86,7 @@ export default function Detail({ kind, guid }: Props): React.JSX.Element {
     <>
       <div className="detail-head">
         <div className={`detail-art${kind === 'artist' ? ' round' : ''}`}>
-          <Cover coverId={detail ? coverKey(detail) : null} size={520} alt="" />
+          <CollectionCover guid={guid} coverId={detail ? coverKey(detail) : null} size={520} alt="" />
         </div>
         <div className="detail-meta">
           <div className="detail-kind">{KIND_LABEL[kind]}</div>

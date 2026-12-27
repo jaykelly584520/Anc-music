@@ -30,7 +30,9 @@ const sample = (samples==='showcase' || samples==='libraryflow') ? JSON.parse(fs
   .map(({title,artistName,duration,album,audioSpec,lyrics,art},i)=>{
     if(!covers[i] || covers[i]!==art)throw Error('Track and sleeve order differ')
     return {title,artistName,duration,album:{name:album?.name},audioSpec,raw:lyrics?.raw}
-  }) : samples==='soda' && covers.length && process.env.ANC_SAMPLE_PATH
+  }) : samples==='stations' && covers.length && process.env.ANC_SAMPLE_PATH
+    ? JSON.parse(fs.readFileSync(process.env.ANC_SAMPLE_PATH,'utf8')).map(({id,name})=>({id,name}))
+    : samples==='soda' && covers.length && process.env.ANC_SAMPLE_PATH
     ? JSON.parse(fs.readFileSync(process.env.ANC_SAMPLE_PATH,'utf8')).songs.map(({title,artist})=>({title,artist})) : null
 function artwork(id) {
   const k = Number(id.match(/art-(\d+)/)?.[1] || 0)
@@ -101,7 +103,7 @@ app.whenReady().then(async()=>{
       if (u.pathname.startsWith('/i/')) return new Response(artwork('art-1'),{headers:{'content-type':'image/png'}})
       if (u.pathname.startsWith('/stage')) return new Response('<!DOCTYPE html><style>body{height:100vh;margin:0;background:radial-gradient(ellipse at 68% 58%,#fcbb87,#684879 38%,#193751 66%,#0b1d28)}</style>',{headers:{'content-type':'text/html'}})
     }
-    if(label.startsWith('framing') && u.pathname==='/cover' && u.searchParams.get('coverId')==='broken-art') {
+    if((label.startsWith('framing') || samples==='stations') && u.pathname==='/cover' && u.searchParams.get('coverId')==='broken-art') {
       return new Response('',{headers:{'content-type':'image/png','access-control-allow-origin':'*'}})
     }
     if (label.startsWith('covers') && u.pathname === '/cover') {

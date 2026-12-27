@@ -1,6 +1,6 @@
 import { usePlayer } from '../store'
 import { coverKey } from '../utils'
-import Cover from './Cover'
+import CollectionCover from './CollectionCover'
 import { IconPause, IconPlay } from './Icons'
 
 export interface CardItem {
@@ -41,7 +41,7 @@ export default function CardGrid({ items, wide }: { items: CardItem[]; wide?: bo
           >
             <div className={`art-wrap${item.round ? ' round' : ''}`}>
               <div className="art">
-                <Cover coverId={item.coverId ?? null} alt={item.title} size={420} />
+                <CollectionCover guid={item.key} coverId={item.coverId} alt={item.title} size={420} />
                 {isCurrent && playing && (
                   <span className="card-now">
                     <i />
