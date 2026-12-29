@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { usePlayer } from '../store'
 import { coverUrl } from '../utils'
-import { requestCover } from '../coverPool'
+import { COVER_TRANSITION_GRACE_MS, loadCover } from '../coverLoader'
 
 interface Props {
   coverId?: string | null
@@ -24,51 +24,56 @@ export default function Cover({ coverId, alt = '', size = 300, className, priori
     const img = imgRef.current
     if (!img || !src) return
     let observer: IntersectionObserver | undefined
-    let release: (() => void) | undefined
-    let timeout: number | undefined
-    let started = false
-    const finish = (): void => {
-      window.clearTimeout(timeout)
-      img.onload = img.onerror = null
-      release?.()
-    }
-    const failed = (): void => {
-      finish()
+    let cancel: (() => void) | undefined
+    let stale: number | undefined
+    let ready = false
+    const clear = (): void => {
       img.style.visibility = 'hidden'
       img.removeAttribute('src')
     }
+    // Only playback covers retain the previous image briefly. Reused list rows
+    // must not show another song's artwork while waiting for visibility.
+    if (!priority) clear()
+    else if (img.hasAttribute('src')) stale = window.setTimeout(clear, COVER_TRANSITION_GRACE_MS)
     const enqueue = (): void => {
-      if (release) return
-      release = requestCover(() => {
-        started = true
-        observer?.disconnect()
-        img.onload = finish
-        img.onerror = failed
-        // 防止远程封面一直无响应，堵住本机其他歌曲的图片请求。
-        timeout = window.setTimeout(failed, 20000)
-        img.style.removeProperty('visibility')
-        img.src = src
-      }, urgent)
+      if (cancel || ready) return
+      cancel = loadCover(src, {
+        urgent,
+        ready: loaded => {
+          ready = true
+          observer?.disconnect()
+          window.clearTimeout(stale)
+          img.src = loaded
+          img.style.removeProperty('visibility')
+        },
+        failed: () => {
+          // Keep observing a failed list cover: scrolling it out and back in
+          // starts a fresh bounded attempt, rather than leaving it blank forever.
+          window.clearTimeout(stale)
+          clear()
+        }
+      })
     }
     if (priority || typeof IntersectionObserver === 'undefined') enqueue()
     else {
       observer = new IntersectionObserver((entries) => {
-        if (started) return
+        if (ready) return
         if (entries.at(-1)?.isIntersecting) enqueue()
         else {
-          release?.()
-          release = undefined
+          cancel?.()
+          cancel = undefined
         }
       }, { rootMargin: '600px' })
       observer.observe(img)
     }
     return () => {
       observer?.disconnect()
-      finish()
-      img.removeAttribute('src')
+      window.clearTimeout(stale)
+      cancel?.()
     }
   }, [src, urgent, priority])
 
-  // 更换曲目时隔离旧图的迟到事件，不能让上一张图出现在新歌名旁边。
-  return src ? <img key={src} ref={imgRef} className={className} alt={alt} loading="eager" draggable={false} /> : null
+  // A stable element keeps the decoded old cover visible until its replacement
+  // loads. loadCover cancellation prevents late events from an earlier song.
+  return src ? <img ref={imgRef} className={className} alt={alt} loading="eager" draggable={false} /> : null
 }

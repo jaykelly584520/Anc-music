@@ -3,8 +3,8 @@ import { useApplePanel } from '../applePanel'
 import { usePlayer } from '../store'
 import { overlayDepth } from './overlayStack'
 
-// The back arrow steps out of the editor. Escape exits the whole lyrics view,
-// including either editor tab and fullscreen, without changing playback.
+// The back arrow and Escape both exit the whole lyrics view, including either
+// editor tab and fullscreen, without changing playback or the saved lyrics mode.
 export function exitLyricsToHome(): void {
   const state = usePlayer.getState()
   if (state.showLyrics || state.immersive) state.browseFromPlayer({ name: 'home' })

@@ -32,6 +32,8 @@ import type { OriginalStageProps } from '../../../../stage/OriginalStage'
 import { LEVEL_LABELS } from '../renderBudget'
 import { SPACE_LABEL } from '../registry'
 import { exitLyricsToHome } from '../../../hooks/useLyricsEscape'
+import { useTranslationFirst } from '../../../useLyricPresentation'
+import LyricDecorationControls from '../../LyricDecorationControls'
 import { STYLE_PREVIEW } from '../../immSwatch'
 const OriginalPanel = lazy(() => import('../../../../stage/OriginalPanel.jsx'))
 
@@ -266,6 +268,7 @@ export function StylePanel({
   extras?: ReactNode
 }): React.JSX.Element {
   const [pages, setPages] = useState(false)
+  const [translationFirst, setTranslationFirst] = useTranslationFirst()
   const step = (by: number): void => onPick(order[(order.indexOf(current) + by + order.length) % order.length])
   const [live, setLive] = useState(() => !original || original.lyrics.length > 0)
   const [samplePlaying, setSamplePlaying] = useState(true)
@@ -777,13 +780,19 @@ export function StylePanel({
 
             {tab === 'sub' && (
               <>
+                <div className="imm-pn-group">
+                  <div className="imm-pn-row">
+                    <Toggle label="主歌词与译文互换" on={translationFirst} onChange={setTranslationFirst} />
+                  </div>
+                  <p className="imm-pn-note">普通歌词与特效歌词共用。没有译文的句子保留原文。</p>
+                </div>
                 <p className="imm-pn-note">
-                  {inlineTranslation ? '此样式直接在歌词旁显示翻译。' : '默认保留主画面歌词。如需额外显示译文或下一句，可开启底部字幕。'}
+                  {inlineTranslation ? '此样式直接在主歌词旁显示副行。' : '默认保留主画面歌词。如需额外显示副行或下一句，可开启底部字幕。'}
                 </p>
                 <div className="imm-pn-group">
-                  <div className="imm-pn-group-title">{inlineTranslation ? '翻译' : '底部字幕'}</div>
+                  <div className="imm-pn-group-title">{inlineTranslation ? (translationFirst ? '原文副行' : '翻译') : '底部字幕'}</div>
                   <div className="imm-pn-row">
-                    <span className="imm-pn-row-label">{inlineTranslation ? '显示译文' : '显示底部字幕'}</span>
+                    <span className="imm-pn-row-label">{inlineTranslation ? (translationFirst ? '显示原文副行' : '显示译文') : '显示底部字幕'}</span>
                     <Toggle on={inlineTranslation ? !text.subHidden : text.bottomSubtitle} compact
                       onChange={(v) => setText(inlineTranslation ? { subHidden: !v } : { bottomSubtitle: v })} />
                   </div>
@@ -805,14 +814,14 @@ export function StylePanel({
                     <Seg
                       value={text.subFirstLine}
                       options={[
-                        { key: 'translation', label: '翻译' },
-                        { key: 'original', label: '原文' }
+                        { key: 'translation', label: translationFirst ? '原文' : '翻译' },
+                        { key: 'original', label: translationFirst ? '译文' : '原文' }
                       ]}
                       onPick={(k) => setText({ subFirstLine: k as ImmText['subFirstLine'] })}
                     />
                   </div>
                   {text.subFirstLine === 'translation' && <div className="imm-pn-row">
-                    <span className="imm-pn-row-label">没有译文时预览后续歌词</span>
+                    <span className="imm-pn-row-label">没有副行时预览后续歌词</span>
                     <Toggle on={text.subPreviewNext} compact onChange={(v) => setText({ subPreviewNext: v })} />
                   </div>}
                   {text.subRows > 1 && text.subFirstLine === 'original' && <div className="imm-pn-row" data-stack={1}>
@@ -820,7 +829,7 @@ export function StylePanel({
                     <Seg
                       value={text.subSubLine}
                       options={[
-                        { key: 'translation', label: '翻译' },
+                        { key: 'translation', label: translationFirst ? '原文' : '翻译' },
                         { key: 'original', label: '下一句' }
                       ]}
                       onPick={(k) => setText({ subSubLine: k as ImmText['subSubLine'] })}
@@ -898,6 +907,7 @@ export function StylePanel({
 
             {tab === 'global' && (
               <>
+                <LyricDecorationControls />
                 <div className="imm-pn-group">
                   <div className="imm-pn-group-title">智能动感模式</div>
                   <div className="imm-pn-row">

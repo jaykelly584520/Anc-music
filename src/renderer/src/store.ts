@@ -963,7 +963,10 @@ let resolvingRequest = -1
 let transportRevision = 0
 let pausing = false
 let queueRevision = 0
+// A re-selection can cancel a delayed next-song intent without discarding a radio refill or audio source.
+let selectionRevision = 0
 let loadingCollection = 0
+let applePauseRequest = -1
 let lyricRequest = 0
 
 function playbackUrl(url: string, port: number): string {
@@ -1665,6 +1668,7 @@ export function onAppleTrack(event: AppleTrackEvent): void {
   if (state.queue[state.index]?.guid !== currentGuid) return
   const phase = event.state
   if (phase === 'playing' || phase === 'paused') {
+    if (phase === 'paused' && applePauseRequest === event.request) applePauseRequest = -1
     if (!session.started || session.playing !== (phase === 'playing'))
       useApplePanel.setState({started:true, loading:false, issue:'', playing:phase === 'playing'})
     usePlayer.setState({playing:phase === 'playing', pendingPlay:false, audioError:null,
@@ -1672,6 +1676,7 @@ export function onAppleTrack(event: AppleTrackEvent): void {
     return
   }
   usePlayer.setState({playing:false, pendingPlay:false})
+  applePauseRequest = -1
   if (phase === 'ended') {
     useApplePanel.setState({playing:false, started:false, loading:false})
     if (state.mode === 'repeat-one' || (state.mode === 'repeat-all' && state.queue.length === 1))
@@ -1722,8 +1727,33 @@ function pausePlayback(ms: number): void {
   window.setTimeout(stop, ms + 90)
 }
 
+/** Re-selecting an active song means play/resume; restarting is reserved for ended or failed sessions. */
+function resumeCurrentTrack(track: Track): boolean {
+  const state = usePlayer.getState()
+  if (currentGuid !== track.guid || state.audioError) return false
+  if (delegatesApple(track)) {
+    const panel = useApplePanel.getState()
+    if (!appleInternal() || panel.request !== audioRequest || !panel.active || panel.issue || panel.error) return false
+    if (state.pendingPlay) return true
+    if (!panel.started) return false
+    if (!panel.playing || applePauseRequest === audioRequest) {
+      applePauseRequest = -1
+      window.fn.platforms.appleCommand('resume')
+    }
+    return true
+  }
+  if (resolvingRequest === audioRequest) {
+    if (!state.pendingPlay) usePlayer.setState({ pendingPlay: true })
+    return true
+  }
+  if (assignedRequest !== audioRequest || !audio.src || audio.error || audio.ended) return false
+  if (pausing || (audio.paused && !state.pendingPlay)) state.toggle()
+  return true
+}
+
 function loadTrack(track: Track | undefined, autoplay: boolean, startAt = 0, userAction = true): void {
   if (!track) return
+  applePauseRequest = -1
   const internal = delegatesApple(track) && appleInternal()
   if ((autoplay && !delegatesApple(track)) || (useApplePanel.getState().request && (!internal || !autoplay))) stopApplePanel()
   cancelPlaybackSave()
@@ -1844,9 +1874,11 @@ function advance(auto: boolean, startAt = 0): void {
       if (auto) usePlayer.setState({ playing: false, pendingPlay: false, currentTime: 0 })
       if (state.sodaQueue) {
         const request = audioRequest
+        const selection = selectionRevision
         void state.ensureShufflePool().then(() => {
           const now = usePlayer.getState()
-          if (now.sodaQueue === state.sodaQueue && audioRequest === request && now.queue.length > 1) advance(auto)
+          if (selection === selectionRevision && now.sodaQueue === state.sodaQueue &&
+              audioRequest === request && now.queue.length > 1) advance(auto)
         })
       }
       return
@@ -1909,9 +1941,11 @@ async function extendQueueFromServer(): Promise<void> {
   if (!cur || st.queue.length !== 1 || cur.localPath || (cur.sourcePlatform ?? 'fnos') !== st.source) return
   const revision = queueRevision
   const request = audioRequest
+  const selection = selectionRevision
   const valid = (): boolean => {
     const now = usePlayer.getState()
-    return revision === queueRevision && request === audioRequest && now.source === st.source && now.queue.length === 1
+    return selection === selectionRevision && revision === queueRevision && request === audioRequest &&
+      now.source === st.source && now.queue.length === 1
   }
   let list: Track[] = []
   try {
@@ -2388,10 +2422,24 @@ export const usePlayer = create<PlayerState>((set, get) => ({
 
   playQueue(tracks, start = 0, station) {
     if (!tracks.length) return
+    const safeStart = Number.isInteger(start) ? Math.min(Math.max(start, 0), tracks.length - 1) : 0
+    const state = get()
+    const { mode } = state
+    const sameQueue = state.index === safeStart && state.queue.length === tracks.length &&
+      state.sodaQueue?.station === (state.source === 'qishui' ? station : undefined) &&
+      tracks.every((track, i) => {
+        const current = state.queue[i]
+        return current.guid === track.guid && current.localPath === track.localPath &&
+          current.sourcePlatform === track.sourcePlatform && current.platformId === track.platformId
+      })
+    if (sameQueue && resumeCurrentTrack(tracks[safeStart])) {
+      ++selectionRevision
+      if (loadingCollection === queueRevision) ++queueRevision
+      set({ showQueue: false })
+      return
+    }
     consecutiveErrors = 0
     ++queueRevision
-    const safeStart = Number.isInteger(start) ? Math.min(Math.max(start, 0), tracks.length - 1) : 0
-    const { mode } = get()
     const order = buildOrder(mode, tracks.length, safeStart)
     const sodaQueue = station && get().source === 'qishui' ? startSodaQueue(station) : undefined
     set({ queue: tracks, index: safeStart, playOrder: order, showQueue: false, sodaQueue })
@@ -2486,7 +2534,9 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     if (panel.request && panel.request === audioRequest && appleInternal()) {
       if (pendingPlay) { stopApplePanel(); return }
       if (panel.started) {
-        window.fn.platforms.appleCommand(playing ? 'pause' : 'resume')
+        const pause = playing && applePauseRequest !== audioRequest
+        applePauseRequest = pause ? audioRequest : -1
+        window.fn.platforms.appleCommand(pause ? 'pause' : 'resume')
         return
       }
     }
@@ -2689,8 +2739,13 @@ export const usePlayer = create<PlayerState>((set, get) => ({
     loadTrack(queue[index], false, pos)
   },
   jumpTo(i) {
-    const { queue } = get()
+    const { queue, index } = get()
     if (!Number.isInteger(i) || i < 0 || i >= queue.length) return
+    if (i === index && resumeCurrentTrack(queue[i])) {
+      ++selectionRevision
+      if (loadingCollection === queueRevision) ++queueRevision
+      return
+    }
     set({ index: i })
     loadTrack(queue[i], true)
   },

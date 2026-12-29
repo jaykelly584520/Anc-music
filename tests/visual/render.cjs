@@ -18,6 +18,7 @@ app.commandLine.appendSwitch('disable-background-timer-throttling')
 app.commandLine.appendSwitch('disable-renderer-backgrounding')
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
 const images = new Map()
+const coverRecoveryAttempts = new Map()
 // Optional, explicitly provided local test sleeves. The PNG fixtures remain
 // the default. No library files or absolute paths are embedded in the build.
 const covers = art==='library' && process.env.ANC_VISUAL_COVERS
@@ -107,7 +108,13 @@ app.whenReady().then(async()=>{
       return new Response('',{headers:{'content-type':'image/png','access-control-allow-origin':'*'}})
     }
     if (label.startsWith('covers') && u.pathname === '/cover') {
-      if (u.searchParams.get('coverId') === 'bad') return new Response(null,{status:404})
+      const coverId = u.searchParams.get('coverId')
+      if (coverId === 'bad') return new Response(null,{status:404})
+      if (coverId === 'recover' || coverId === 'reenter') {
+        const attempt = (coverRecoveryAttempts.get(coverId) ?? 0) + 1
+        coverRecoveryAttempts.set(coverId, attempt)
+        if (attempt <= 3) return new Response(null,{status:404})
+      }
       await new Promise(r=>setTimeout(r,90))
     }
     if (label.startsWith('wall') && /art-[1-9]$/.test(u.searchParams.get('coverId'))) {

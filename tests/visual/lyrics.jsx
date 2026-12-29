@@ -147,6 +147,13 @@ async function run() {
     const mode = usePlayer(s => s.immersive)
     return <div className="app">{mode ? <Immersive/> : showLyrics ? <Player/> : <><main data-home style={{flex:1}}/><PlayerBar/></>}</div>
   }
+  if (config.get('samples') === 'decorations') {
+    const {default:NowPlaying}=await import('../../src/renderer/src/components/NowPlaying')
+    const {testLyricDecorations}=await import('./lyricDecorations.jsx')
+    root.render(<PlayerWithEditor Player={NowPlaying} />)
+    await settle(150)
+    return testLyricDecorations({usePlayer,settle})
+  }
   if (config.get('samples') === 'showcase') {
     const {default:NowPlaying} = await import('../../src/renderer/src/components/NowPlaying')
     const {parseLyricText} = await import('../../src/renderer/src/lyricParse')
@@ -328,7 +335,11 @@ async function run() {
     if (document.activeElement !== current) throw Error('Keyboard seek lost its focus')
     current.blur()
     const {testPicker}=await import('./stylePicker.jsx')
-    try { await testPicker({usePlayer,settle,frame,keys}) } finally { cancelWarmup() }
+    try {
+      await testPicker({usePlayer,settle,frame,keys})
+      const {testLyricPreferences}=await import('./lyricPreferences.jsx')
+      await testLyricPreferences({usePlayer,settle})
+    } finally { cancelWarmup() }
     if (windowChanges) throw Error('Editor changed fullscreen state')
     await window.fixture.frame('menu-checked',{ cards:keys, windowChanges, issues:[] })
     return

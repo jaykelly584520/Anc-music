@@ -197,10 +197,10 @@ export const createHanabiCredits = (pixi: PixiModule, options: {
         const items: CollageItem[] = [
             band('film', height * 0.85, 0.06, CANDY[0], TITLE_START + 0.4, -1),
             band('lace', height * 0.13, -0.05, CANDY[3], TITLE_START + 0.7, 1),
-            {
+            ...(theme.lyricsIconsEnabled === false ? [] : [{
                 kind: 'pop', x: width * 0.72, y: height * 0.22, icon: options.icons?.[0] ?? HANABI_FALLBACK_ICON, color: ICON_INKS[0],
                 size: unit * 0.12, rotation: 0.16, at: BLOOM_AT + 0.04, duration: 1.4,
-            },
+            } as CollageItem]),
         ];
         const shapes = ['heart', 'star', 'ribbon', 'sparkle'] as const;
         shapes.forEach((shape, k) => {

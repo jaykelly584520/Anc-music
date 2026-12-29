@@ -10,6 +10,8 @@ import { prepareSweep, TimedUnits } from './SungText'
 import { IconLyrics } from './Icons'
 import './previewLyrics.css'
 import { usePreference } from '../usePreference'
+import { useLyricPresentation, useTranslationFirst } from '../useLyricPresentation'
+import { hasDistinctTranslation } from '../lyricPresentation'
 
 function timeNow(): number {
   return liveAudioPlaying() ? liveAudioTime() : usePlayer.getState().currentTime
@@ -44,12 +46,14 @@ const Row = memo(function Row({ line, distance, until, sweep, translated, onSeek
 })
 
 function PreviewLyrics(): React.JSX.Element {
-  const source = usePlayer(s => s.previewLyrics)
+  const originalLyrics = usePlayer(s => s.previewLyrics)
+  const source = useLyricPresentation(originalLyrics)
+  const [translationFirst, setTranslationFirst] = useTranslationFirst()
   const loading = usePlayer(s => s.lyricLoading)
   const lines = useMemo(() => source.filter(line => line.text.trim()), [source])
   const [translation, setTranslation] = usePreference('anc.lyric.translation', 'yes')
   const translated = translation === 'yes'
-  const hasTranslation = lines.some(line => line.translation?.trim() && line.translation !== line.text)
+  const hasTranslation = originalLyrics.some(hasDistinctTranslation)
   const [sizeValue, setSize] = usePreference('anc.lyric.preview.px', '14')
   const size = Math.min(20, Math.max(12, Number(sizeValue) || 14))
   return (
@@ -60,7 +64,9 @@ function PreviewLyrics(): React.JSX.Element {
         {lines.length > 0 && (
           <div className="preview-lyrics-controls">
             {hasTranslation && <button type="button" aria-pressed={translated}
-              onClick={() => setTranslation(translated ? 'no' : 'yes')}>译文</button>}
+              onClick={() => setTranslation(translated ? 'no' : 'yes')}>{translationFirst ? '原文' : '译文'}</button>}
+            {hasTranslation && <button type="button" aria-pressed={translationFirst}
+              title="主歌词与译文互换" onClick={() => setTranslationFirst(!translationFirst)}>原译互换</button>}
             <button type="button" aria-label="缩小试听歌词" disabled={size <= 12}
               onClick={() => setSize(String(size - 1))}>−</button>
             <output aria-label="试听歌词字号">{size}</output>
@@ -100,7 +106,9 @@ export default function LyricsView({ seek }: { seek: (time: number) => void }): 
 }
 
 function SyncedLyrics({ seek }: { seek: (time: number) => void }): React.JSX.Element {
-  const lyrics = usePlayer(s => s.lyrics)
+  const originalLyrics = usePlayer(s => s.lyrics)
+  const lyrics = useLyricPresentation(originalLyrics)
+  const [translationFirst, setTranslationFirst] = useTranslationFirst()
   const loading = usePlayer(s => s.lyricLoading)
   const offset = usePlayer(s => s.lyricOffset)
   const setOffset = usePlayer(s => s.setLyricOffset)
@@ -122,7 +130,7 @@ function SyncedLyrics({ seek }: { seek: (time: number) => void }): React.JSX.Ele
   const timeout = useRef<number | undefined>(undefined)
   const scroll = useRef<HTMLDivElement>(null)
   const previous = useRef<number | null>(null)
-  const hasTranslation = useMemo(() => lyrics.some(l => l.translation), [lyrics])
+  const hasTranslation = useMemo(() => originalLyrics.some(hasDistinctTranslation), [originalLyrics])
   const sweep = mode === 'sweep'
   const translated = translation === 'yes'
   const follow = (): void => {
@@ -272,7 +280,9 @@ function SyncedLyrics({ seek }: { seek: (time: number) => void }): React.JSX.Ele
           </button>
           <button type="button" className="lyric-motion-choice" onClick={()=>setFollow(nextFollow(movement))}
             aria-label={'换行动画，当前'+FOLLOW_LABELS[movement]} title={'切换到'+FOLLOW_LABELS[nextFollow(movement)]+'换行'}>{FOLLOW_LABELS[movement]}</button>
-          {hasTranslation && <button aria-pressed={translated} onClick={() => setTranslation(translated ? 'no' : 'yes')}>译文</button>}
+          {hasTranslation && <button aria-pressed={translated} onClick={() => setTranslation(translated ? 'no' : 'yes')}>{translationFirst ? '原文' : '译文'}</button>}
+          {hasTranslation && <button aria-pressed={translationFirst} title="主歌词与译文互换"
+            onClick={() => setTranslationFirst(!translationFirst)}>原译互换</button>}
           <span className="type-adjust">
             <button aria-label="缩小歌词" title="缩小歌词" disabled={size <= 12} onClick={() => setSize(String(size - 1))}>−</button>
             <output aria-label="歌词字号">{size}</output>

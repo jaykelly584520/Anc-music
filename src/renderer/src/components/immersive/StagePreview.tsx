@@ -5,6 +5,7 @@ import { previewRenderScale, type PreviewScale } from './renderBudget'
 import { StageBoundary } from './StageBoundary'
 import type { ImmSceneCtx, ImmStyleDef } from './types'
 import { usePlayer } from '../../store'
+import { useLyricPresentation } from '../../useLyricPresentation'
 import FocusLyrics, { usesFocus } from './FocusLyrics'
 
 export type DockPreview = (node: HTMLDivElement | null, scale: PreviewScale) => void
@@ -65,10 +66,10 @@ export default function StagePreview({ backdrop, dockPreview, original, extensio
     return () => move(home)
   }, [backdrop])
   const [position, setPosition] = useState(startAt)
-  const words = useMemo(() => sources[sample].map((text, i) => ({
+  const words = useLyricPresentation(useMemo(() => sources[sample].map((text, i) => ({
     text, time: i * period,
     translation: i === 4 ? (sample === 'poem' ? '月色轻落，屋顶寂静' : '让风记住我的名字') : undefined
-  })), [sample])
+  })), [sample]))
   const end = words.length * period
   useLayoutEffect(() => {
     const stage = mount.current!

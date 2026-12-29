@@ -23,9 +23,10 @@ import CreditsCard from './immersive/shared/CreditsCard'
 import AmbientFx from './immersive/shared/AmbientFx'
 import ImmLyricLine from './immersive/ImmLyricLine'
 import { bandOf, breathOf } from './immersive/lyricEngine'
-import { leaveEffects, toggleEffectsFullscreen } from './immersive/enterMode'
+import { toggleEffectsFullscreen } from './immersive/enterMode'
 import { useClickOutside } from '../hooks/useClickOutside'
 import { exitLyricsToHome } from '../hooks/useLyricsEscape'
+import { useLyricPresentation } from '../useLyricPresentation'
 import { useOverlayLayer } from '../hooks/overlayStack'
 import { paramsOf } from './immersive/styleParams'
 import { CoverPaint } from './immersive/background/CoverPaint'
@@ -153,7 +154,7 @@ export default function Immersive(): React.JSX.Element {
   }
   /** Folia「字体」「字幕」两页：17 档共用的那一份 */
   const textCfg = usePlayer((s) => s.immersiveText)
-  const lyrics = usePlayer((s) => s.lyrics)
+  const lyrics = useLyricPresentation(usePlayer((s) => s.lyrics))
   const setImmersive = usePlayer((s) => s.setImmersive)
   const mode = usePlayer((s) => s.immersive)
   const fullscreen = mode === 'fullscreen' || mode === 'expanded'
@@ -1044,9 +1045,9 @@ export default function Immersive(): React.JSX.Element {
       <header className="imm-top">
 
         <div className="imm-top-left">
-          <button className="imm-winbtn" onClick={() => setImmersive(leaveEffects(mode))}
-            title={fullscreen ? '返回' : '返回普通歌词'}
-            aria-label={fullscreen ? '返回' : '返回播放页'}>
+          <button className="imm-winbtn" onClick={exitLyricsToHome}
+            title="返回首页"
+            aria-label="返回首页">
             <IconBack size={17} />
           </button>
           {/* 左上角那颗圆钮：直接开「歌词样式」大面板 */}

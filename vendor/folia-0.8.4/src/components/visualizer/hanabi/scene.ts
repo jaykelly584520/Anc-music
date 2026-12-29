@@ -380,6 +380,7 @@ export const createHanabiScene = (pixi: PixiModule, options: HanabiSceneOptions)
                 previous: previousRecipe,
                 opening: index === 0 ? options.opening ?? null : null,
                 icons: options.icons,
+                iconsEnabled: options.theme.lyricsIconsEnabled,
             })
             : { recipe: null, items: [] };
         previousRecipe = collage.recipe;

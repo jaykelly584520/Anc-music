@@ -19,6 +19,8 @@ import { renderSettings, renderBackground } from './stageQuality'
 import { useArtworkOwner, useStageArt } from './artwork'
 import { applyIntensity, stageTypeScale } from './readingProfiles'
 import FocusLyrics, { usesFocus } from '../src/components/immersive/FocusLyrics'
+import { usePreference } from '../src/usePreference'
+import { filterLyricDecorations, filterLyricDecorationTuning, LYRIC_DECORATION_KEYS } from '../src/lyricDecorations'
 
 
 const bands = ['bass', 'lowMid', 'mid', 'vocal', 'treble']
@@ -87,7 +89,10 @@ export default function OriginalStage(props) {
   const beat = useStageBeat(props, store)
   const clock = usePlaybackSignals(position, playing, preview && trackId.startsWith('preview:'), beat)
   const lines = useMemo(() => originalLines(lyrics, duration), [lyrics, duration])
-  const theme = useMemo(() => stageTheme(text, tuning.intensity), [text, tuning.intensity])
+  const [colors] = usePreference(LYRIC_DECORATION_KEYS.colors, 'yes')
+  const [icons] = usePreference(LYRIC_DECORATION_KEYS.icons, 'yes')
+  const theme = useMemo(() => filterLyricDecorations(stageTheme(text, tuning.intensity), colors === 'yes', icons === 'yes'),
+    [text, tuning.intensity, colors, icons])
   const external = backgroundMode === 'url' || backgroundMode === 'wallpaper'
   useArtworkOwner()
   const art = useStageArt()
@@ -98,9 +103,10 @@ export default function OriginalStage(props) {
   const { value, change } = store
   const visualizerTunings = useMemo(() => {
     const source = mode === 'nebbia' && external ? { ...value, behind: 'backdrop' } : value
-    return { [mode]: renderSettings(mode, applyIntensity(mode, source, tuning.intensity),
+    const decorated = filterLyricDecorationTuning(source, colors === 'yes', icons === 'yes')
+    return { [mode]: renderSettings(mode, applyIntensity(mode, decorated, tuning.intensity),
       level, scale, text.renderScale === 'hd', density) }
-  }, [mode, value, external, level, scale, text.renderScale, density, tuning.intensity])
+  }, [mode, value, external, level, scale, text.renderScale, density, tuning.intensity, colors, icons])
   const stillStyle = mode === 'still' ? {
     '--anc-still-lead': value.lead, '--anc-still-neighbor': value.neighbor,
     '--anc-still-distance': value.distance, '--anc-still-translation': value.translation

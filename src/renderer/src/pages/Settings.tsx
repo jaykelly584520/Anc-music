@@ -3,6 +3,7 @@ import { usePlayer, type ImmTuning } from '../store'
 import AccountHub, { sourceTitle } from '../components/accounts/AccountHub'
 import Slider from '../components/Slider'
 import { usePreference } from '../usePreference'
+import { useTranslationFirst } from '../useLyricPresentation'
 import { SungText } from '../components/SungText'
 import type { AppConfig, CollageEffect, LyricSourceMode } from '../types'
 import { STYLE_LABEL } from '../components/immersive/registry'
@@ -119,6 +120,7 @@ function Lyrics(): React.JSX.Element {
   const [rest, setRest] = usePreference('anc.lyric.interlude', 'yes')
   const [light, setLight] = usePreference('anc.lyric.light', 'soft')
   const [translation, setTranslation] = usePreference('anc.lyric.translation', 'yes')
+  const [translationFirst, setTranslationFirst] = useTranslationFirst()
   const [px, setPx] = usePreference('anc.lyric.px', '16')
   const size = Math.max(12, Math.min(34, Number(px) || 16))
   const [result, setResult] = useState('')
@@ -167,8 +169,11 @@ function Lyrics(): React.JSX.Element {
           <button aria-label="放大歌词" disabled={size >= 34} onClick={() => setPx(String(size + 1))}>+</button>
         </div>
       </Row>
-      <Row name="显示译文">
-        <Switch name="显示译文" checked={translation === 'yes'} change={v => setTranslation(v ? 'yes' : 'no')} />
+      <Row name={translationFirst ? '显示原文副行' : '显示译文'}>
+        <Switch name={translationFirst ? '显示原文副行' : '显示译文'} checked={translation === 'yes'} change={v => setTranslation(v ? 'yes' : 'no')} />
+      </Row>
+      <Row name="主歌词与译文互换" hint="普通歌词与特效歌词共用，没有译文的句子保留原文。">
+        <Switch name="主歌词与译文互换" checked={translationFirst} change={setTranslationFirst} />
       </Row>
     </section>
     <section className="section">

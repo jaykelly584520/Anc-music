@@ -128,6 +128,7 @@ const themeKey = (theme: Theme) => [
     theme.backgroundColor, theme.primaryColor, theme.accentColor, theme.secondaryColor,
     (theme.wordColors ?? []).map(entry => `${entry.word}=${entry.color}`).join(','),
     (theme.lyricsIcons ?? []).join(','),
+    theme.lyricsIconsEnabled === false ? 'icons-off' : 'icons-on',
     theme.fontStyle, theme.fontFamily ?? '', (theme.fontFamilyStack ?? []).join(','), String(theme.fontWeight ?? ''),
     theme.name ?? '', theme.description ?? '', theme.animationIntensity,
 ].join('|');
@@ -377,8 +378,8 @@ export class MachiRuntime {
             theme: this.theme,
             palette,
             font: { stack: resolveThemeFontStack(this.theme), weight: resolveThemeFontWeight(this.theme, 700) },
-            icons: resolveLucideIconNames(this.theme.lyricsIcons),
-            fallbacks: this.options.fallbackIcons,
+            icons: this.theme.lyricsIconsEnabled === false ? [] : resolveLucideIconNames(this.theme.lyricsIcons),
+            fallbacks: this.theme.lyricsIconsEnabled === false ? [] : this.options.fallbackIcons,
         };
     }
 

@@ -131,6 +131,8 @@ export interface Theme {
   animationIntensity: 'calm' | 'normal' | 'chaotic';
   wordColors?: { word: string; color: string; }[];
   lyricsIcons?: string[];
+  /** Anc runtime preference; false also suppresses the style's fallback icons. */
+  lyricsIconsEnabled?: boolean;
   provider?: string;
   description?: string;
 }

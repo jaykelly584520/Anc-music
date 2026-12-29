@@ -59,6 +59,7 @@ export const drawIcon = (
     color: string,
     lineWidth = 2.2,
 ) => {
+    if (!name && fallbacks.length === 0) return;
     const node = [name, ...fallbacks].map(candidate => (candidate ? resolveLucideIconNode(candidate) : null)).find(Boolean);
     context.save();
     context.translate(x, y);

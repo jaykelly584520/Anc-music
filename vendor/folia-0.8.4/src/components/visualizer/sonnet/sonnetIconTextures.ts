@@ -22,7 +22,7 @@ export const loadSonnetIconTextures = async (
     tuning: SonnetTuning,
 ): Promise<SonnetIconTextures> => {
     const loaded: SonnetIconTextures = { textures: new Map(), urls: new Set() };
-    if (tuning.showOnlyText || !tuning.showBackgroundDecor) return loaded;
+    if (theme.lyricsIconsEnabled === false || tuning.showOnlyText || !tuning.showBackgroundDecor) return loaded;
     const names = await loadSonnetIconNames(theme.lyricsIcons);
     const resolution = tuning.textureResolution;
     const texturePool = getSonnetTexturePool(pixi);

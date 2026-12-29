@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { animate, motion, useMotionValue, type MotionValue } from 'framer-motion';
 import { progressSince } from '../../../services/automix/handoffProgress';
+import { COVER_TRANSITION_GRACE_MS, loadCover } from '../../../../../../src/renderer/src/coverLoader';
 import {
     dropLeavingMonetPortraitLayers,
     endMonetPortraitHandoff,
@@ -67,9 +68,8 @@ const MonetPortraitLayerImage: React.FC<MonetPortraitLayerImageProps> = ({ src, 
  * The frame used to swap the image node the moment a new URL arrived, so it stood empty for as
  * long as that URL took to reach the screen - the flash at a track change, and a long one whenever
  * the cover resolved from the network rather than the cache. Here the URL is decoded off-screen
- * first and only then stacked over the cover already showing, which means the frame is never empty
- * and a URL that never decodes at all (a revoked blob, the failure this component was originally
- * written for) leaves the previous cover up rather than punching a hole.
+ * first and only then stacked over the cover already showing. The previous song's image is retained
+ * briefly while loading, but a missing or failed cover must not leave it visible indefinitely.
  */
 const MonetPortraitImage: React.FC<MonetPortraitImageProps> = ({ src, fadeMs = MONET_PORTRAIT_FADE_MS, progress }) => {
     const [layers, setLayers] = useState<MonetPortraitLayer[]>([]);
@@ -89,11 +89,12 @@ const MonetPortraitImage: React.FC<MonetPortraitImageProps> = ({ src, fadeMs = M
 
     useEffect(() => {
         if (!src) {
+            setLayers([]);
             return undefined;
         }
-        let cancelled = false;
+        const stale = window.setTimeout(() => setLayers([]), COVER_TRANSITION_GRACE_MS);
         const stack = () => {
-            if (cancelled) return;
+            window.clearTimeout(stale);
             layerKeyRef.current += 1;
             const key = `monet-portrait-${layerKeyRef.current}`;
             // One that decodes once the hand-off has come to its end fades in on the clock.
@@ -104,20 +105,18 @@ const MonetPortraitImage: React.FC<MonetPortraitImageProps> = ({ src, fadeMs = M
 
         // Decoded on a detached element so the frame keeps showing the old cover until this one can
         // be painted whole. The rendered <img> below then hits the same decoded entry.
-        const loader = new Image();
-        loader.decoding = 'async';
-        loader.src = src;
-        if (typeof loader.decode === 'function') {
-            // A rejection is a cover that cannot be shown - a dead blob URL, a 404, a truncated
-            // body. Swallowed on purpose: the stack is left as it is, which keeps the cover that is
-            // already on screen rather than fading to an empty frame.
-            loader.decode().then(stack, () => {});
-        } else {
-            loader.onload = stack;
-        }
+        const cancel = loadCover(src, {
+            urgent: true,
+            ready: stack,
+            failed: () => {
+                window.clearTimeout(stale);
+                setLayers([]);
+            },
+        });
 
         return () => {
-            cancelled = true;
+            cancel();
+            window.clearTimeout(stale);
         };
     }, [src]);
 
@@ -148,8 +147,7 @@ const MonetPortraitImage: React.FC<MonetPortraitImageProps> = ({ src, fadeMs = M
         return () => window.clearTimeout(timer);
     }, [fadeMs, hasLeaving]);
 
-    // A song with no cover at all fades the stack out and keeps it, so the next cover has something
-    // to fade in over instead of appearing against the bare frame.
+    // A song with no cover clears the old song's artwork.
     const targetOpacity = src ? 1 : 0;
 
     return (

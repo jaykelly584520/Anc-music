@@ -216,10 +216,18 @@ export async function testPicker({usePlayer,settle,frame,keys}) {
   await select('sonnet')
   await escapeToHome('effect settings')
   await effect('sonnet')
-  await click('.imm-winbtn[aria-label="返回播放页"]')
-  await waitFor(()=>$('.np-fx-btn'),'regular via player back')
-  check(saved.lyricsView==='regular','player back did not remember regular lyrics')
-  await escapeToHome('regular via player back')
+  const beforeBack = {index:state().index, playing:state().playing, time:state().currentTime}
+  await click('.imm-winbtn[aria-label="返回首页"]')
+  await waitFor(()=>!state().immersive && !state().showLyrics && state().route.name==='home','effect back to home')
+  check(saved.lyricsView==='effect','player back changed saved effect mode')
+  check(state().queue===queue && state().index===beforeBack.index && state().playing===beforeBack.playing &&
+    state().currentTime===beforeBack.time,'player back interrupted playback')
+  await effect('sonnet')
+  await click('.imm-gear')
+  await waitFor(()=>$('.imm-panel-scrim:modal .imm-pn-grid'),'settings after return')
+  await pagesTab()
+  await click('.record-choices-list [data-key="aurora"]')
+  await escapeToHome('regular after effect back')
   await regular()
   for (const style of pages) {
     await open()

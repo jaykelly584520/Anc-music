@@ -4,6 +4,7 @@ import { usePlayer } from '../store'
 import { activeLineIndex, artistNames, coverUrl } from '../utils'
 import type { NowPlayingStyle } from '../types'
 import { usePreference } from '../usePreference'
+import { useLyricPresentation } from '../useLyricPresentation'
 import { SungText } from './SungText'
 import { IconNext, IconPause, IconPlay, IconPrev } from './Icons'
 import Cover from './Cover'
@@ -253,7 +254,7 @@ export function RecordStage({kind, cover, slots, preview = false, demonstrate = 
 }
 
 function PreviewLines({ demonstrate }: { demonstrate: boolean }) {
-  const lyrics = usePlayer(s => s.lyrics)
+  const lyrics = useLyricPresentation(usePlayer(s => s.lyrics))
   const at = usePlayer(s => activeLineIndex(s.lyrics, s.currentTime))
   const track = usePlayer(s => s.queue[s.index])
   const [mode] = usePreference('anc.lyric.mode', 'sweep')

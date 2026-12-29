@@ -232,6 +232,8 @@ export interface CollagePlanInput {
     amount: number;
     /** 开花时蹦出来的图标（主题的 lucide 图标名，已加载）；空时用 HANABI_FALLBACK_ICON。 */
     icons?: readonly string[];
+    /** Anc global preference: leave other collage layers intact. */
+    iconsEnabled?: boolean;
     previous: CollageRecipe | null;
     /** 歌曲开头的间奏镜头：放「now playing」标题卡（曲名 + 艺人）。 */
     opening?: { title: string; artist: string | null } | null;
@@ -635,6 +637,7 @@ export const planShotCollage = (input: CollagePlanInput): CollagePlan => {
     }
 
     // 图标贴纸：主烟花开花的一瞬（间奏的连发隔一发一个，最多 5 个）。几个主题图标按镜头轮着用。
+    if (input.iconsEnabled === false) return { recipe, items };
     const icons = input.icons && input.icons.length > 0 ? input.icons : [HANABI_FALLBACK_ICON];
     let iconTurn = Math.floor(random() * icons.length);
     const nextIcon = () => icons[iconTurn++ % icons.length]!;

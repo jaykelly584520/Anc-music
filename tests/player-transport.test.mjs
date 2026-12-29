@@ -124,7 +124,7 @@ const hooks = registerHooks({
     return next(id, ctx)
   }
 })
-const { usePlayer, audio, liveAudioPlaying, orderedQueueRows } = await import('../src/renderer/src/store.ts')
+const { usePlayer, audio, liveAudioPlaying, orderedQueueRows, onAppleTrack } = await import('../src/renderer/src/store.ts')
 const { api } = await import('../src/renderer/src/api.ts')
 const { platformLibrary } = await import('../src/renderer/src/platformLibrary.ts')
 hooks.deregister()
@@ -173,6 +173,156 @@ test('异常偏好不会阻止启动，重复按系统播放和暂停键不会�
   assert.equal(state().index, 0)
 })
 
+test('重复点播同一队列不重新取流，暂停后从原位置续播', async t => {
+  const ready = Promise.withResolvers()
+  const stream = t.mock.method(platformLibrary, 'stream', () => ready.promise)
+  const queue = [remote('repeat'), remote('next')]
+  state().playQueue(queue)
+  state().seek(36)
+  state().playQueue(queue.map(track => ({ ...track })))
+  state().jumpTo(0)
+  assert.equal(stream.mock.callCount(), 1)
+  assert.equal(state().pendingPlay, true)
+  state().toggle()
+  state().playQueue(queue)
+  assert.equal(state().pendingPlay, true)
+  assert.equal(stream.mock.callCount(), 1)
+  ready.resolve(resolved)
+  await flush()
+  audio.metadata()
+  assert.equal(audio.currentTime, 36)
+  const plays = audio.plays
+  const order = state().playOrder
+  state().playQueue(queue)
+  state().jumpTo(0)
+  assert.equal(audio.currentTime, 36)
+  assert.equal(audio.plays, plays)
+  assert.equal(state().playOrder, order)
+  state().toggle()
+  state().jumpTo(0)
+  tick(400)
+  assert.equal(audio.paused, false, '重新点播取消未完成的淡出暂停')
+  state().toggle()
+  tick(400)
+  assert.equal(audio.paused, true)
+  state().playQueue(queue)
+  await flush()
+  assert.equal(audio.paused, false)
+  assert.equal(audio.currentTime, 36)
+  assert.equal(stream.mock.callCount(), 1)
+})
+
+test('重复点播可重试失败或已播完的曲目，新队列仍替换旧队列', async t => {
+  const stream = t.mock.method(platformLibrary, 'stream', async () => resolved)
+  const track = remote('retry')
+  state().playQueue([track])
+  await flush()
+  audio.metadata()
+  audio.end()
+  state().playQueue([track])
+  await flush()
+  assert.equal(stream.mock.callCount(), 2)
+  audio.metadata()
+  assert.equal(audio.currentTime, 0)
+  usePlayer.setState({ audioError: '需要重新加载', playing: false, pendingPlay: false })
+  state().jumpTo(0)
+  await flush()
+  assert.equal(stream.mock.callCount(), 3)
+  state().playQueue([track, remote('new-tail')])
+  await flush()
+  assert.equal(stream.mock.callCount(), 4)
+  assert.deepEqual(state().queue.map(t => t.guid), [track.guid, remote('new-tail').guid])
+})
+
+test('重新点播当前歌曲可取消尚未返回的歌单加载', async () => {
+  const queue = [song('current')]
+  state().playQueue(queue)
+  audio.metadata()
+  audio.currentTime = 28
+  const late = Promise.withResolvers()
+  const job = state().playCollection(() => late.promise)
+  state().playQueue(queue)
+  late.resolve({ list: [song('late-collection')] })
+  await job
+  assert.equal(state().queue[0].guid, 'current')
+  assert.equal(audio.currentTime, 28)
+  const later = Promise.withResolvers()
+  const secondJob = state().playCollection(() => later.promise)
+  state().jumpTo(0)
+  later.resolve({ list: [song('another-late-collection')] })
+  await secondJob
+  assert.equal(state().queue[0].guid, 'current')
+})
+
+test('Apple 内置会话重复点播保留请求与进度，暂停时只发继续命令', async t => {
+  const calls = [], commands = []
+  storage.set('anc.apple.playback', 'window')
+  window.fn.platforms.playApple = async (...args) => { calls.push(args); return { ok: true } }
+  window.fn.platforms.appleCommand = command => commands.push(command)
+  t.after(() => { delete window.fn.platforms.playApple; delete window.fn.platforms.appleCommand })
+  const queue = [{ ...song('pl:apple:t:238'), sourcePlatform: 'apple' }]
+  state().playQueue(queue)
+  state().playQueue(queue)
+  state().jumpTo(0)
+  assert.equal(calls.length, 1)
+  const request = calls[0][2]
+  onAppleTrack({ request, state: 'playing', duration: 184, position: 42 })
+  state().playQueue(queue)
+  assert.equal(state().currentTime, 42)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(commands, [])
+  state().toggle()
+  state().jumpTo(0)
+  assert.deepEqual(commands, ['pause', 'resume'], '暂停回执未到时重新点播也要明确发继续命令')
+  onAppleTrack({ request, state: 'paused', duration: 184, position: 42 })
+  state().jumpTo(0)
+  assert.deepEqual(commands, ['pause', 'resume', 'resume'])
+  assert.equal(calls.length, 1)
+  onAppleTrack({ request, state: 'failed' })
+  state().playQueue(queue)
+  assert.equal(calls.length, 2)
+})
+
+test('等待单曲补队列时重新点播当前曲，迟来的下一首不能抢播', async () => {
+  const queue = [song('single')]
+  state().playQueue(queue)
+  audio.metadata()
+  audio.currentTime = 42
+  for (const reselect of [() => state().playQueue(queue), () => state().jumpTo(0)]) {
+    const late = Promise.withResolvers()
+    api.history = () => late.promise
+    state().next(false)
+    reselect()
+    late.resolve({ list: [queue[0], song('late-next')] })
+    await flush()
+    assert.equal(state().queue[state().index].guid, 'single')
+    assert.equal(audio.currentTime, 42)
+  }
+})
+
+test('汽水电台重新点当前曲保留后台补歌，但取消等待补歌的切歌操作', async t => {
+  const batch = Promise.withResolvers()
+  const soda = id => ({ ...song('pl:qishui:t:' + id), sourcePlatform: 'qishui' })
+  const stream = t.mock.method(platformLibrary, 'stream', async () => resolved)
+  let batches = 0
+  t.mock.method(platformLibrary, 'sodaRadio', () => ++batches === 1 ? batch.promise : Promise.resolve([]))
+  usePlayer.setState({ source: 'qishui' })
+  const queue = [soda('current')]
+  state().playQueue(queue, 0, 'scene-1')
+  await flush()
+  audio.metadata()
+  audio.currentTime = 34
+  state().next(false)
+  state().playQueue(queue, 0, 'scene-1')
+  state().jumpTo(0)
+  batch.resolve([soda('next')])
+  await flush()
+  assert.deepEqual(state().queue.map(t => t.guid), [soda('current').guid, soda('next').guid])
+  assert.equal(state().index, 0)
+  assert.equal(audio.currentTime, 34)
+  assert.equal(stream.mock.callCount(), 1)
+})
+
 test('慢平台加载时可暂停和定位，过期的成功与失败都不会操作下一首', async () => {
   const first = Promise.withResolvers()
   const second = Promise.withResolvers()
@@ -198,7 +348,7 @@ test('慢平台加载时可暂停和定位，过期的成功与失败都不会�
   await flush()
   assert.equal(state().playing,true)
   state().playQueue([remote('b')])
-  state().playQueue([remote('b')])
+  state().playQueue([remote('c')])
   state().playQueue([song('new')])
   const url = audio.src
   second.reject(new Error('already cancelled'))
