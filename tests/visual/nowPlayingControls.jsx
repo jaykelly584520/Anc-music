@@ -49,7 +49,7 @@ export async function testNowPlayingControls({root,usePlayer,settle,tick}) {
     const y=b.y+b.height/2
     const at=f=>b.left+b.width*f
     check(slider.getBoundingClientRect().height>=height,selector+' hit height '+slider.getBoundingClientRect().height)
-    await send(slider,'pointerdown','mouseDown',at(.25),y-8)
+    await send(slider,'pointerdown','mouseDown',at(.25),y-Math.min(8,height/2-2))
     check(Math.abs(read()/max-.25)<.035,'click around '+selector)
     await send(slider,'pointermove','mouseMove',at(.78),y+22)
     await send(slider,'pointerup','mouseUp',at(.78),y+22)
@@ -72,7 +72,7 @@ export async function testNowPlayingControls({root,usePlayer,settle,tick}) {
     return <div className="app">
       <div className="titlebar" />
       <div className="workspace"><div className="content">设置</div></div>
-      {immersive ? <Immersive /> : <PlayerBar />}
+      {immersive ? <Immersive /> : !showLyrics && <PlayerBar />}
       {showQueue && <QueuePanel ref={ref} />}
       {showLyrics && <NowPlaying />}
       <TrackContextMenu />
@@ -81,34 +81,37 @@ export async function testNowPlayingControls({root,usePlayer,settle,tick}) {
   }
   root.render(<PlayerScreen />)
   await settle(660)
-  let bar=$('.app > .player')
   for(const key of ['spectrum',...RECORD_STYLES.map(s=>s.key).filter(k=>k!=='spectrum')]) {
     usePlayer.setState(s=>({config:{...s.config,nowPlayingStyle:key}}))
     await settle(95)
     const page=$('.nowplaying')
     check(getComputedStyle(page).opacity==='1','background bleed')
-    check(document.querySelectorAll('.player').length===1 && bar.isConnected,'duplicate player')
-    check(bar.getBoundingClientRect().top>$('.np-controls').getBoundingClientRect().bottom,'control overlap')
-    for(const button of bar.querySelectorAll('button:not(:disabled),[role=slider]')) {
+    check(document.querySelectorAll('.player').length===0,'duplicate player')
+    check($('.np-controls').getBoundingClientRect().bottom<=innerHeight-12,'controls outside view')
+    for(const button of $('.np-controls').querySelectorAll('button:not(:disabled),[role=slider]')) {
       const b=button.getBoundingClientRect()
-      if(b.width) check(button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),'bottom control covered '+button.className)
+      if(b.width) check(button.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),'page control covered '+button.className)
     }
     calls.length=0
-    await hit('.player .play-btn')
+    await hit('.np-ctrl-play')
     check(!state().playing && $('.np-ctrl-play').title==='播放','pause')
-    await hit('.player .play-btn')
-    await hit('.player [title="上一首"]')
-    await hit('.player [title="下一首"]')
+    await hit('.np-ctrl-play')
+    await hit('.np-controls [title="上一首"]')
+    await hit('.np-controls [title="下一首"]')
     check(calls.join(',')==='toggle,toggle,prev,next' && state().playing,'play controls '+calls)
     if(key!=='spectrum') continue
     const mode=state().mode
-    await hit('.player .pb-mode')
+    await hit('.np-controls .np-ctrl-side')
     check(state().mode!==mode,'play mode')
-    await hit('.player .pb-volume-mute')
+    await hit('.np-vol-btn')
     check(state().muted,'mute')
     await hit('.np-vol-btn')
     check(!state().muted,'unmute')
-    await drag('.player .progress-row .slider',()=>state().currentTime,70,20)
+    await hit('.np-close')
+    await settle(200)
+    const bar=$('.app > .player')
+    check(!$('.nowplaying') && !!bar,'collapse restores player')
+    await drag('.player .progress-row .slider',()=>state().currentTime,70,12)
     await drag('.player .vol-slider .slider',()=>state().volume,1)
     await hit('.player [data-queue-toggle]')
     await settle(260)
@@ -118,8 +121,8 @@ export async function testNowPlayingControls({root,usePlayer,settle,tick}) {
     check(state().showQueue && !state().playing,'pause with queue open')
     await hit('.player [data-queue-toggle]')
     check(!state().showQueue,'close queue')
-    await hit('.np-ctrl-play')
-    check(state().playing,'resume from artwork controls')
+    await hit('.player .play-btn')
+    check(state().playing,'resume from home controls')
     await hit('.player [title="更多操作"]')
     await settle(190)
     await hit('.ctx-menu > .ctx-item:last-child')
@@ -129,17 +132,14 @@ export async function testNowPlayingControls({root,usePlayer,settle,tick}) {
     check(!!$('.player .sleep-pop'),'sleep menu')
     await hit('.player .sleep-wrap button')
     await hit('.player .np-art')
-    check(!$('.nowplaying') && bar.isConnected,'collapse')
-    await hit('.player .np-art')
     await settle(390)
-    check(!!$('.nowplaying') && bar.isConnected,'reopen')
+    check(!!$('.nowplaying') && !bar.isConnected && !$('.app > .player'),'reopen hides player')
     await hit('.np-fx-btn')
     await settle(200)
     check(!!$('.imm-panel-scrim:modal') && !bar.isConnected,'editor should be on top')
     await hit('.imm-pn-back')
     await settle(380)
-    bar=$('.app > .player')
-    check(!!bar && !!$('.nowplaying'),'player not restored')
+    check(!$('.app > .player') && !!$('.nowplaying'),'editor return shows duplicate player')
     await drag('.np-progress .slider',()=>state().currentTime,70)
     const before=state().currentTime
     $('.np-progress .slider').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))

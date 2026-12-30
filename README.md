@@ -2,6 +2,13 @@
 
 Windows 桌面音乐播放器，支持飞牛音乐、本地音乐、在线音源和自建音乐服务器。使用 Electron、React 和 TypeScript 构建。
 
+## 2.14.26
+
+- 普通歌词页取消底部重复的迷你播放控制条，适用于全部 8 种封面特效；保留页面内的播放、切歌、进度和音量控制。
+- 缩小底部预留空白，收起普通歌词页后恢复首页播放条；再次展开或关闭样式设置后不再出现重复条。
+
+[本版变更](docs/2.14.26-更新说明.txt) · [2.14.26 完整源码（ZIP）](https://github.com/jaykelly584520/Anc-music/archive/refs/tags/v2.14.26.zip)
+
 ## 2.14.25
 
 - NAS 删除改用校验证书的 HTTPS WebDAV，连接或证书检查失败时停止，不再通过 HTTP 发送删除凭据。使用删除功能前，NAS 需要配置可信且与访问地址匹配的 HTTPS 证书。
@@ -73,11 +80,11 @@ Windows 桌面音乐播放器，支持飞牛音乐、本地音乐、在线音源
 - Apple Music 默认为「Anc 内播放」。在「设置 → 音源与账号」打开 Apple Music 登录，在 Anc 中选歌会请求内置官方播放器播放对应歌曲，获得播放状态后更新底栏。若需要登录或手动确认，会提示下一步操作。仅在选择「仅试听」时使用试听模式。Windows 版使用独立的 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 配置目录，登录和订阅均由苹果处理。可播放内容取决于订阅、地区和设备。也可选系统浏览器或仅试听。
 - 唱片墙按实际播放顺序选曲。环形频谱从 Anc 音频分析器读取 72 个频段。Apple Music 官方页面独立播放订阅歌曲，Anc 无法为这些音频提供实时频谱和同步歌词。
 
-**[下载 2.14.25 Windows x64 安装包](https://github.com/jaykelly584520/Anc-music/releases/download/v2.14.25/anc-win-x64-2.14.25.exe)** · [下载本版完整源码（ZIP）](https://github.com/jaykelly584520/Anc-music/archive/refs/tags/v2.14.25.zip) · [查看本版变更](docs/2.14.25-更新说明.txt) · [最新发行版](https://github.com/jaykelly584520/Anc-music/releases/latest)
+**[下载 2.14.26 Windows x64 安装包](https://github.com/jaykelly584520/Anc-music/releases/download/v2.14.26/anc-win-x64-2.14.26.exe)** · [下载本版完整源码（ZIP）](https://github.com/jaykelly584520/Anc-music/archive/refs/tags/v2.14.26.zip) · [查看本版变更](docs/2.14.26-更新说明.txt) · [最新发行版](https://github.com/jaykelly584520/Anc-music/releases/latest)
 
 已有用户可在「设置 → 系统与更新」检查更新。客户端从公开发行版下载 `anc-stable.json`，验证签名，再校验安装包版本、大小和 SHA-256。
 
-可在 [2.14.25 发行页](https://github.com/jaykelly584520/Anc-music/releases/tag/v2.14.25) 核对安装包的 SHA-256。本版没有 Windows 发布者证书，安装时可能显示未知发布者。
+可在 [2.14.26 发行页](https://github.com/jaykelly584520/Anc-music/releases/tag/v2.14.26) 核对安装包的 SHA-256。本版没有 Windows 发布者证书，安装时可能显示未知发布者。
 
 ## 本地开发
 

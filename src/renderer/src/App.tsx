@@ -343,7 +343,7 @@ export default function App(): React.JSX.Element {
           </div>
         </div>
       </div>
-      {!immersive && <PlayerBar />}
+      {!immersive && !showLyrics && <PlayerBar />}
       {/* 队列面板挂在 app 根节点：放 .content 里会被层叠上下文压到遮罩下面，点了就关 */}
       {showQueue && <QueuePanel ref={queueRef} />}
       {showLyrics && <NowPlaying />}
