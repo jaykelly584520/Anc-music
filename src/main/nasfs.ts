@@ -1,5 +1,5 @@
-import { request as httpRequest } from 'node:http'
-import { request as httpsRequest } from 'node:https'
+import https from 'node:https'
+import { createHash } from 'node:crypto'
 
 /**
  * 飞牛 NAS 文件操作（通过 WebDAV）
@@ -43,25 +43,30 @@ function rawRequest(
 ): Promise<RawRes> {
   return new Promise((resolve, reject) => {
     const u = new URL(url)
-    const isHttps = u.protocol === 'https:'
+    if (u.protocol !== 'https:') {
+      reject(new DavError(4712, '删除文件只允许使用校验证书的 HTTPS WebDAV'))
+      return
+    }
     const opts = {
       method,
-      hostname: u.hostname,
-      port: u.port || (isHttps ? 443 : 80),
-      path: u.pathname + u.search,
       headers: { ...headers, ...(body ? { 'Content-Length': String(Buffer.byteLength(body)) } : {}) },
-      // 飞牛默认自签证书：只连局域网自己家 NAS，跳过校验
-      rejectUnauthorized: false,
+      rejectUnauthorized: true,
       timeout: 12000
     }
-    const req = isHttps ? httpsRequest(opts) : httpRequest(opts)
+    const req = https.request(u, opts)
     req.on('response', (res) => {
       let data = ''
       res.setEncoding('utf8')
       res.on('data', (c: string) => {
         data += c
-        if (data.length > 400000) req.destroy()
+        if (data.length > 400000) {
+          const error = new DavError(4713, 'NAS 目录响应过大，已停止请求')
+          reject(error)
+          req.destroy(error)
+        }
       })
+      res.on('aborted', () => reject(new DavError(4713, 'NAS 响应中断，请稍后重试')))
+      res.on('error', reject)
       res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: data }))
     })
     req.on('timeout', () => {
@@ -77,30 +82,50 @@ const PROPFIND_BODY =
   '<?xml version="1.0" encoding="utf-8"?><D:propfind xmlns:D="DAV:"><D:prop>' +
   '<D:displayname/><D:resourcetype/></D:prop></D:propfind>'
 
-/** 探测并缓存可用的 WebDAV 入口（优先 HTTP 5005，其次 HTTPS 5006） */
+/** 删除操作只使用 HTTPS 5006；证书错误或连接失败都不降级到 HTTP。 */
 const endpointCache = new Map<string, string>()
 
-async function findEndpoint(creds: DavCreds, auth: string): Promise<string> {
-  const host = new URL(creds.baseUrl).hostname
-  const key = `${host}|${creds.username}`
+function davOrigin(baseUrl: string): string {
+  let url: URL
+  try { url = new URL(baseUrl) } catch { throw new DavError(4705, 'NAS 地址无效') }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw new DavError(4705, 'NAS 地址必须是 HTTP 或 HTTPS 地址，账号密码应单独填写')
+  }
+  return `https://${url.hostname}:5006`
+}
+
+const cacheKey = (origin: string, auth: string): string =>
+  origin + '|' + createHash('sha256').update(auth).digest('hex')
+
+function checkAccess(status: number): void {
+  if (status === 401) throw new DavError(4706, 'NAS 拒绝了账号密码，请检查 WebDAV 登录信息')
+  if (status === 403) throw new DavError(4707, '没有访问或删除这个文件的权限')
+}
+
+async function findEndpoint(origin: string, auth: string): Promise<string> {
+  const key = cacheKey(origin, auth)
   const hit = endpointCache.get(key)
   if (hit) return hit
 
-  const candidates = [`http://${host}:5005`, `https://${host}:5006`]
-  for (const origin of candidates) {
-    try {
-      const res = await rawRequest(origin + '/', 'OPTIONS', { Authorization: auth })
-      if (res.status === 200 || res.status === 207) {
-        endpointCache.set(key, origin)
-        return origin
-      }
-    } catch {
-      /* 试下一个 */
+  let res: RawRes
+  try {
+    res = await rawRequest(origin + '/', 'OPTIONS', { Authorization: auth })
+  } catch (error) {
+    if (error instanceof DavError) throw error
+    const code = (error as NodeJS.ErrnoException)?.code ?? ''
+    if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|TLS/.test(code)) {
+      throw new DavError(4712, 'NAS HTTPS 证书校验失败，请配置受信任、未过期且与 NAS 地址匹配的证书')
     }
+    throw new DavError(4701, '无法连接 NAS 的 HTTPS WebDAV（5006），请检查服务、地址和网络；不会改用 HTTP 发送密码')
+  }
+  checkAccess(res.status)
+  if (res.status === 200 || res.status === 204 || res.status === 207) {
+    endpointCache.set(key, origin)
+    return origin
   }
   throw new DavError(
     4701,
-    '这台 NAS 没有开启 WebDAV（5005/5006 连不上），无法直接删除曲库文件。开启后重试即可。'
+    `NAS HTTPS WebDAV 探测失败（HTTP ${res.status}），请检查服务配置`
   )
 }
 
@@ -108,7 +133,7 @@ async function findEndpoint(creds: DavCreds, auth: string): Promise<string> {
 const shareCache = new Map<string, string[]>()
 
 async function listShares(origin: string, auth: string): Promise<string[]> {
-  const key = origin + '|' + auth.slice(-8)
+  const key = cacheKey(origin, auth)
   const hit = shareCache.get(key)
   if (hit) return hit
   const res = await rawRequest(origin + '/', 'PROPFIND', {
@@ -116,6 +141,7 @@ async function listShares(origin: string, auth: string): Promise<string[]> {
     Depth: '1',
     'Content-Type': 'application/xml; charset=utf-8'
   }, PROPFIND_BODY)
+  checkAccess(res.status)
   if (res.status !== 207) throw new DavError(4702, `读取 NAS 目录失败（HTTP ${res.status}）`)
   const names: string[] = []
   for (const m of res.body.matchAll(/<D:displayname>([^<]*)<\/D:displayname>/g)) {
@@ -127,11 +153,16 @@ async function listShares(origin: string, auth: string): Promise<string[]> {
 }
 
 /** 把 /vol{n}/{uid}/Share/... 映射成 WebDAV 的 /Share/... */
-async function toDavPath(nasPath: string, origin: string, auth: string): Promise<string> {
-  const segs = nasPath.split('/').filter(Boolean)
-  if (segs.length < 3 || !/^vol\d+$/i.test(segs[0])) {
-    throw new DavError(4703, `曲目路径不是标准的飞牛路径，无法定位文件：${nasPath}`)
+function fileSegments(nasPath: string): string[] {
+  const segs = nasPath.split('/').slice(1)
+  if (!nasPath.startsWith('/') || segs.length < 4 || !/^vol\d+$/i.test(segs[0]) ||
+      /[\\\x00-\x1f\x7f]/.test(nasPath) || segs.some(s => !s || s === '.' || s === '..')) {
+    throw new DavError(4703, '曲目路径无效，不能删除共享目录或包含目录跳转的路径')
   }
+  return segs
+}
+
+async function toDavPath(segs: string[], origin: string, auth: string): Promise<string> {
   const share = segs[2]
   const shares = await listShares(origin, auth)
   const real =
@@ -159,15 +190,18 @@ export async function deleteNasFile(
   if (!creds.baseUrl || !creds.username || !creds.password) {
     throw new DavError(4705, '缺少 NAS 账号密码，无法删除曲库文件（请保持登录状态）')
   }
+  // IPC 已检查曲目元数据；底层仍单独防止共享根目录和目录跳转。
+  const segments = fileSegments(nasPath)
+  const target = davOrigin(creds.baseUrl)
   const auth = encodeAuth(creds)
-  const origin = await findEndpoint(creds, auth)
-  const davPath = await toDavPath(nasPath, origin, auth)
+  const origin = await findEndpoint(target, auth)
+  const davPath = await toDavPath(segments, origin, auth)
 
-  let res = await rawRequest(origin + davPath, 'DELETE', { Authorization: auth })
+  const res = await rawRequest(origin + davPath, 'DELETE', { Authorization: auth })
   if (res.status === 401) {
-    // 换了账号 / 密码变了：清掉缓存再试一次
-    endpointCache.delete(`${new URL(creds.baseUrl).hostname}|${creds.username}`)
-    shareCache.delete(origin + '|' + auth.slice(-8))
+    // 凭据失效后清掉缓存；下一次操作重新探测。
+    endpointCache.delete(cacheKey(origin, auth))
+    shareCache.delete(cacheKey(origin, auth))
     throw new DavError(4706, 'NAS 拒绝了账号密码（WebDAV 可能关闭或密码已变更），无法删除')
   }
   if (res.status === 403) throw new DavError(4707, '没有删除这个文件的权限')

@@ -2,6 +2,15 @@
 
 Windows 桌面音乐播放器，支持飞牛音乐、本地音乐、在线音源和自建音乐服务器。使用 Electron、React 和 TypeScript 构建。
 
+## 2.14.25
+
+- NAS 删除改用校验证书的 HTTPS WebDAV，连接或证书检查失败时停止，不再通过 HTTP 发送删除凭据。使用删除功能前，NAS 需要配置可信且与访问地址匹配的 HTTPS 证书。
+- 修复打包工具链的已知依赖告警，并增加文件筛选、归档和原生构建工具下载流程的兼容测试。
+- 发版流程增加完整回归测试；常规生产构建排除开发用自动登录、播放和截图入口。
+- 拆分主进程的本地扫描与播放器配置模块，整合发行版明确采用 AGPL-3.0-only，保留上游许可、署名和对应源码。
+
+[本版变更](docs/2.14.25-更新说明.txt) · [2.14.25 完整源码（ZIP）](https://github.com/jaykelly584520/Anc-music/archive/refs/tags/v2.14.25.zip) · [验证报告](docs/security-review.md)
+
 ## 2.14.24
 
 - 修复特效歌词左上角返回按钮回到普通歌词页的问题，现在直接返回首页，再次展开保留上次歌词模式。
@@ -64,15 +73,15 @@ Windows 桌面音乐播放器，支持飞牛音乐、本地音乐、在线音源
 - Apple Music 默认为「Anc 内播放」。在「设置 → 音源与账号」打开 Apple Music 登录，在 Anc 中选歌会请求内置官方播放器播放对应歌曲，获得播放状态后更新底栏。若需要登录或手动确认，会提示下一步操作。仅在选择「仅试听」时使用试听模式。Windows 版使用独立的 [Microsoft Edge WebView2 运行时](https://developer.microsoft.com/microsoft-edge/webview2/) 配置目录，登录和订阅均由苹果处理。可播放内容取决于订阅、地区和设备。也可选系统浏览器或仅试听。
 - 唱片墙按实际播放顺序选曲。环形频谱从 Anc 音频分析器读取 72 个频段。Apple Music 官方页面独立播放订阅歌曲，Anc 无法为这些音频提供实时频谱和同步歌词。
 
-**[下载 2.14.24 Windows x64 安装包](https://github.com/jaykelly584520/Anc-music/releases/download/v2.14.24/anc-win-x64-2.14.24.exe)** · [下载本版完整源码（ZIP）](https://github.com/jaykelly584520/Anc-music/archive/refs/tags/v2.14.24.zip) · [查看本版变更](docs/2.14.24-更新说明.txt) · [最新发行版](https://github.com/jaykelly584520/Anc-music/releases/latest)
+**[下载 2.14.25 Windows x64 安装包](https://github.com/jaykelly584520/Anc-music/releases/download/v2.14.25/anc-win-x64-2.14.25.exe)** · [下载本版完整源码（ZIP）](https://github.com/jaykelly584520/Anc-music/archive/refs/tags/v2.14.25.zip) · [查看本版变更](docs/2.14.25-更新说明.txt) · [最新发行版](https://github.com/jaykelly584520/Anc-music/releases/latest)
 
 已有用户可在「设置 → 系统与更新」检查更新。客户端从公开发行版下载 `anc-stable.json`，验证签名，再校验安装包版本、大小和 SHA-256。
 
-可在 [2.14.24 发行页](https://github.com/jaykelly584520/Anc-music/releases/tag/v2.14.24) 核对安装包的 SHA-256。本版没有 Windows 发布者证书，安装时可能显示未知发布者。
+可在 [2.14.25 发行页](https://github.com/jaykelly584520/Anc-music/releases/tag/v2.14.25) 核对安装包的 SHA-256。本版没有 Windows 发布者证书，安装时可能显示未知发布者。
 
 ## 本地开发
 
-在 Windows x64 上使用 Node.js 24 和 npm。在项目根目录运行以下命令。首次安装依赖时需要下载 Electron 和 FFmpeg。Windows 首次运行或构建会下载固定版本的 WebView2 SDK，校验 SHA-256 后使用系统 .NET Framework 4.x 编译器生成内嵌播放器。
+在 Windows x64 上使用 Node.js 22（至少 22.22.2）、24（至少 24.15.0）或 26 及以上版本，以及 npm。在项目根目录运行以下命令。首次安装依赖时需要下载 Electron 和 FFmpeg。Windows 首次运行或构建会下载固定版本的 WebView2 SDK，校验 SHA-256 后使用系统 .NET Framework 4.x 编译器生成内嵌播放器。
 
 ```powershell
 npm ci
@@ -83,6 +92,10 @@ npm run dev
 
 自动化测试通过模拟接口验证账号收藏读写、播放队列、音源切换、歌词、删除规则和更新流程。实际账号能否读写取决于平台授权、地区和接口可用性。开发和测试无需提交个人账号、音乐文件或本机配置。可选的上游对照测试需要另外提供对应版本的上游源码。
 
+开发用自动登录、播放和截图入口集中在 `src/main/dev/e2e.ts`，仅在 `npm run dev` 或显式设置 `ANC_DEV_TOOLS=1` 的开发构建中启用。常规生产构建移除这些入口，已打包应用也不会运行它们；发版构建不要设置该变量。
+
+NAS 文件删除只连接 HTTPS WebDAV（5006）并校验证书。连接、证书或权限检查失败时会停止，不会降级到 HTTP。NAS 必须配置应用信任且与访问地址匹配的证书。
+
 ## 构建与检查
 
 ```powershell
@@ -91,6 +104,8 @@ node scripts/verify-package.cjs
 ```
 
 安装包的输出目录由 `electron-builder.yml` 中的 `directories.output` 指定。校验脚本比对构建文件、应用归档、随附源码和安装包。向校验脚本传入安装目录，还可比对已安装的程序文件。
+
+验证隔离输出时，使用 `node scripts/verify-package.cjs --output <输出目录>`；只验证解包目录时使用 `--unpacked <win-unpacked目录>`。当前打包依赖的版本覆盖、兼容性验证和审计结果见 [安全修复报告](docs/security-review.md)。
 
 发布工作站单独保管更新清单签名密钥。日常开发、测试和打包只需要仓库中的公钥。更新清单签名与 Windows 发布者签名分别验证。
 
@@ -114,10 +129,14 @@ node scripts/verify-package.cjs
    node --experimental-strip-types scripts/verify-release-assets.mjs v2.14.18 --draft
    ```
 
-## 第三方组件
+## 许可与第三方组件
+
+Anc 当前整合发行版采用 **GNU Affero General Public License v3.0 only（AGPL-3.0-only）**，完整条款见 [LICENSE](LICENSE)，发行说明见 [NOTICE.md](NOTICE.md)。项目包含 AGPL-3.0 的 Folia 歌词舞台和汽水音源模块，不能将包含这些模块的发行版标为纯 MIT。各第三方组件仍保留其原始版权、许可和署名。
+
+你可以依照 AGPL-3.0 使用、修改和分发本发行版，包括商业使用。分发时需保留相应声明，并按许可提供该版本完整对应源码及构建所需文件。若修改后的受许可程序通过网络向用户提供交互服务，也需遵守第 13 节的源码提供要求。账号、密码、签名私钥和用户的私人音乐数据不属于随版本公开的项目源码。
 
 每个版本的完整源码均可在对应的 [GitHub 发行页](https://github.com/jaykelly584520/Anc-music/releases) 选择 **Source code (zip)** 免费下载，无需登录。源码包含 Anc、歌词舞台和汽水音源的适配代码、上游模组、构建脚本及依赖清单。在线更新无需下载源码。
 
 从 2.14.22 起可在「设置 → 系统与更新 → 关于 Anc」打开项目主页、查看开源许可或反馈问题。安装目录的 `resources/lyrics/SOURCE.txt` 记录了对应发行版的源码地址。2.14.21 安装包仍保留原有源码压缩包。
 
-歌词可视化模块和汽水音乐适配使用的上游组件分别保留了来源、许可及署名。请参阅 [Folia 说明](vendor/folia-0.8.4/NOTICE.md) 和 [汽水音源说明](vendor/folium-qishui-1.0.2/NOTICE.md)。许可和署名位于安装目录的 `resources/lyrics` 下。[WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4314.35) 的许可和声明随程序放在 `resources/apple-player` 下。
+歌词可视化模块和汽水音乐适配使用的上游组件分别保留了来源、许可及署名。请参阅 [Folia 说明](vendor/folia-0.8.4/NOTICE.md) 和 [汽水音源说明](vendor/folium-qishui-1.0.2/NOTICE.md)。许可和署名位于安装目录的 `resources/lyrics` 下，其中 `DISTRIBUTION-LICENSE` 和 `DISTRIBUTION-NOTICE.md` 说明整合发行版的许可；原有上游声明保持独立。[WebView2 SDK](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4314.35) 的许可和声明随程序放在 `resources/apple-player` 下。

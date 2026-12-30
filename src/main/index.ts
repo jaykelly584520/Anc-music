@@ -1,10 +1,10 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, session, shell, Tray } from 'electron'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { spawn } from 'node:child_process'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { dirname, extname, isAbsolute, join, relative, sep } from 'node:path'
-import { parseFile } from 'music-metadata'
+import { AUDIO_EXTS, createLocalScanner } from './localLibrary'
 import { FnosClient, FnosError, normalizeBase } from './fnos/client'
 import type { FnUser } from './fnos/types'
 import { deleteNasFile } from './nasfs'
@@ -30,35 +30,6 @@ import { disposeWallpaperEngine, registerWallpaperEngine } from './wewall'
 
 type Reply<T> = { ok: true; data: T } | { ok: false; code: number; msg: string }
 
-const AUDIO_EXTS = new Set([
-  '.mp3',
-  '.flac',
-  '.wav',
-  '.wave',
-  '.m4a',
-  '.m4b',
-  '.mp4',
-  '.aac',
-  '.ogg',
-  '.oga',
-  '.opus',
-  '.ape',
-  '.wv',
-  '.dsf',
-  '.dff',
-  '.aiff',
-  '.aif',
-  '.alac',
-  '.wma',
-  '.amr',
-  '.mka',
-  '.webm',
-  '.ac3'
-])
-
-/** 内嵌封面抽取上限：一次扫描最多抽这么多张，避免大曲库扫描过慢 */
-const COVER_EXTRACT_LIMIT = 900
-
 /** 构建时烧进产物的版本号；界面/标题栏都以它为准，运行时读也不会有偏差 */
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : app.getVersion()
 
@@ -72,90 +43,7 @@ if (app.isPackaged) {
   app.setPath('sessionData', process.env['FN_DEV_UD'])
 }
 
-/** 递归扫描本地音乐文件夹（异步，避免阻塞主进程）；同时读取标签、时长与内嵌封面 */
-async function scanLocalFolder(
-  dir: string,
-  depth = 0,
-  out: LocalTrack[] = [],
-  coverCount = { n: 0, seen: new Set<string>() }
-): Promise<LocalTrack[]> {
-  if (depth > 8 || out.length > 20000) return out
-  let entries: string[] = []
-  try {
-    entries = await readdir(dir)
-  } catch {
-    if (depth === 0) throw new FnosError(-1, '无法读取文件夹，请检查磁盘连接和访问权限：' + dir)
-    return out
-  }
-  let n = 0
-  for (const name of entries) {
-    if (++n % 100 === 0) await new Promise((r) => setImmediate(r))
-    if (name.startsWith('.') || name.startsWith('$')) continue
-    const full = join(dir, name)
-    let st: import('node:fs').Stats | null = null
-    try {
-      st = await stat(full)
-    } catch {
-      continue
-    }
-    if (st.isDirectory()) {
-      await scanLocalFolder(full, depth + 1, out, coverCount)
-    } else if (AUDIO_EXTS.has(extname(name).toLowerCase())) {
-      const key = process.platform === 'win32' ? full.toLowerCase() : full
-      if (out.length >= 20000 || coverCount.seen.has(key)) continue
-      coverCount.seen.add(key)
-      // 文件名按 "歌手 - 标题" 解析，无分隔符则整体作为标题
-      const base = name.replace(/\.[^.]+$/, '').trim()
-      const sep = base.indexOf(' - ')
-      const fileArtist = sep > 0 ? base.slice(0, sep).trim() : ''
-      const fileTitle = sep > 0 ? base.slice(sep + 3).trim() : base
-      const md5 = createHash('md5').update(full, 'utf8').digest('hex')
-      const t: LocalTrack = {
-        guid: 'local:' + md5,
-        title: fileTitle || base,
-        artistName: fileArtist || '未知歌手',
-        localPath: full,
-        size: st.size,
-        ext: extname(name).slice(1).toLowerCase()
-      }
-      // 标签与时长：失败就退回文件名，不影响曲目入库
-      try {
-        const meta = await parseFile(full, { duration: true, skipCovers: coverCount.n >= COVER_EXTRACT_LIMIT })
-        const c = meta.common
-        if (c.title?.trim()) t.title = c.title.trim()
-        if (c.artist?.trim()) t.artistName = c.artist.trim()
-        else if (c.artists?.length) t.artistName = c.artists.join(' / ')
-        if (c.album?.trim()) t.album = c.album.trim()
-        const f = meta.format
-        if (typeof f.duration === 'number' && f.duration > 0) t.duration = f.duration
-        if (typeof f.bitrate === 'number' && f.bitrate > 0) t.bitRate = Math.round(f.bitrate)
-        if (typeof f.sampleRate === 'number' && f.sampleRate > 0) t.sampleRate = f.sampleRate
-        if (typeof f.bitsPerSample === 'number' && f.bitsPerSample > 0) t.bitDepth = f.bitsPerSample
-        if (typeof f.numberOfChannels === 'number' && f.numberOfChannels > 0) t.channels = f.numberOfChannels
-        // 内嵌封面写进封面缓存，键 lc_<md5>，代理直接按这个键回图
-        const pic = c.picture?.[0]
-        if (pic && pic.data && coverCount.n < COVER_EXTRACT_LIMIT) {
-          const dirCover = coverCacheDir()
-          if (dirCover) {
-            try {
-              mkdirSync(dirCover, { recursive: true })
-              const file = join(dirCover, 'lc_' + md5 + '.img')
-              if (!existsSync(file)) writeFileSync(file, pic.data)
-              t.coverId = 'lc_' + md5
-              coverCount.n++
-            } catch {
-              /* 写不进缓存就跳过封面 */
-            }
-          }
-        }
-      } catch {
-        /* 标签解析失败：保持文件名兜底 */
-      }
-      out.push(t)
-    }
-  }
-  return out
-}
+const scanLocalFolder = createLocalScanner(coverCacheDir)
 
 /** 取窗口/托盘图标：优先 ico（任务栏最可靠），失败退回 png */
 function appIconPath(): string {
@@ -1366,17 +1254,8 @@ if (!app.requestSingleInstanceLock()) {
       warnLog('[boot] startup failed', e)
     }
 
-    // ---- dev 专用 E2E 钩子（环境变量触发，打包版不生效） ----
-    const devLogin = process.env['FN_DEV_LOGIN']
-    if (devLogin && !app.isPackaged) {
-      const [baseUrl, username, password] = devLogin.split('|')
-      if (baseUrl && username && password) {
-        store.patch({ baseUrl: normalizeBase(baseUrl), username, password, token: undefined })
-      }
-    }
-    const devShot = process.env['FN_DEV_SHOT']
-    const devPlay = process.env['FN_DEV_PLAY'] === '1'
-    const devPage = process.env['FN_DEV_PAGE'] ?? ''
+    const devTools = __ANC_DEV_TOOLS__ && !app.isPackaged ? await import('./dev/e2e') : undefined
+    devTools?.prepareDevLogin(store)
 
     createWindow()
     registerMediaKeys()
@@ -1391,83 +1270,10 @@ if (!app.requestSingleInstanceLock()) {
       })
     }
 
-    if ((devShot || devPlay) && !app.isPackaged && win) {
-      const w = win
-      const done = (): void => {
-        void (async () => {
-          try {
-            if (devPage) {
-              // 直达指定侧边栏页面（歌单/歌曲/设置/专辑...），可选再点某个按钮
-              const nav = await w.webContents.executeJavaScript(
-                `(() => { const el = [...document.querySelectorAll('.nav-item')].find(n => n.textContent.includes(${JSON.stringify(devPage)})); if (el) el.click(); return !!el })()`
-              )
-              debugLog('[dev-e2e] nav to', devPage, nav)
-              if (process.env['FN_DEV_CLICK']) {
-                await new Promise((r) => setTimeout(r, 3000))
-                const clickRes = await w.webContents.executeJavaScript(
-                  `(() => { const btn = [...document.querySelectorAll('button')].find(b => b.textContent.includes(${JSON.stringify(process.env['FN_DEV_CLICK'])})); if (btn) btn.click(); return !!btn })()`
-                )
-                debugLog('[dev-e2e] clicked button:', clickRes)
-              }
-            }
-            if (devPlay) {
-              // 先截主页（今日推荐 Hero）
-              writeFileSync(devShot || 'ui-shot.png', (await w.webContents.capturePage()).toPNG())
-              debugLog('[dev-e2e] home shot saved')
-              const clicked = await w.webContents.executeJavaScript(
-                `(() => { const r = document.querySelector('.tr-row'); if (r) r.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); return !!r })()`
-              )
-              debugLog('[dev-e2e] clicked row:', clicked)
-            }
-          } catch (e) {
-            debugLog('[dev-e2e] click err:', e)
-          }
-          setTimeout(() => {
-            void (async () => {
-              try {
-            if (devPlay) {
-              // 打开全屏播放页
-              await w.webContents.executeJavaScript(
-                `(() => { const el = document.querySelector('.np-art'); if (el) el.dispatchEvent(new MouseEvent('click', { bubbles: true })); return !!el })()`
-              )
-              debugLog('[dev-e2e] now playing opened')
-            } else if (process.env['FN_DEV_CTX'] === '1') {
-              // 右键菜单测试
-              await w.webContents.executeJavaScript(
-                `(() => { const r = document.querySelector('.tr-row'); if (r) { const b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 120, clientY: b.top + 20 })) } return !!r })()`
-              )
-              debugLog('[dev-e2e] ctx opened')
-              const ctxState = await w.webContents.executeJavaScript(
-                `(() => { const m = document.querySelector('.ctx-menu'); return { menu: !!m, text: m ? m.textContent.slice(0, 80) : '' } })()`
-              )
-              debugLog('[dev-e2e] ctx state:', JSON.stringify(ctxState))
-            }
-              } catch (e) {
-                debugLog('[dev-e2e] open err:', e)
-              }
-              setTimeout(() => {
-                void (async () => {
-                  try {
-                    const img = await w.webContents.capturePage()
-                    writeFileSync(devShot ? devShot.replace('.png', '-np.png') : 'ui-np.png', img.toPNG())
-                    debugLog('[dev-e2e] nowplaying shot saved')
-                    const state = await w.webContents.executeJavaScript(
-                      `(() => ({ np: !!document.querySelector('.nowplaying'), vinyl: !!document.querySelector('.vinyl-disc'), lyrics: (document.querySelector('.np-lyrics')||{textContent:''}).textContent.slice(0,120), toast: (document.querySelector('.toast')||{textContent:''}).textContent }))()`
-                    )
-                    debugLog('[dev-e2e] state:', JSON.stringify(state))
-                  } catch (e) {
-                    debugLog('[dev-e2e] shot err:', e)
-                  }
-                  quitting = true
-                  app.quit()
-                })()
-              }, devPlay ? 5000 : 0)
-            })()
-          }, devPlay ? 10000 : 3500)
-        })()
-      }
-      w.webContents.once('did-finish-load', () => setTimeout(done, devPlay ? 6000 : 2500))
-    }
+    if (win) devTools?.installDevE2e(win, () => {
+      quitting = true
+      app.quit()
+    })
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()

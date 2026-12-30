@@ -2,7 +2,15 @@ import { test } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { parseHTML } from 'linkedom'
+import { Window } from 'happy-dom'
+
+// Explicit test dependency; HTML fixtures remain offline and never execute page scripts.
+const dom = new Window({ settings: {
+  enableJavaScriptEvaluation: false,
+  enableCSSFileLoading: false,
+  enableImageFileLoading: false,
+  disableIframePageLoading: true
+} })
 
 // Exercise the exact script sent to the temporary WebView with offline HTML.
 const file = new URL('../src/main/platforms/appleNative/MyPlaylists.cs', import.meta.url)
@@ -11,7 +19,7 @@ const list = '/cn/library/playlists'
 const songs = '/tw/library/playlist/p.7q'
 const origin = 'https://music.apple.com'
 function read(path, content, actual = origin + path, allowSidebar = true) {
-  const {document} = parseHTML('<body>' + content + '</body>')
+  const document = new dom.DOMParser().parseFromString('<body>' + content + '</body>', 'text/html')
   for (const el of document.querySelectorAll('*')) el.getClientRects = () => el.closest('[hidden]') ? [] : [{}]
   const result = runInNewContext(script, { document,location:new URL(actual),URL,
     getComputedStyle: el => ({ visibility:el.style.visibility || 'visible', opacity:el.style.opacity || '1' }) })(path,allowSidebar)

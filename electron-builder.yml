@@ -4,7 +4,7 @@ copyright: Copyright © 2026 有朝｜設計事務所
 afterPack: scripts/clean-package.cjs
 directories:
   buildResources: build
-  output: dist-exe298
+  output: dist-exe299
 electronDist: node_modules/electron/dist
 files:
   - out/**
@@ -27,6 +27,8 @@ extraResources:
     to: lyrics
     filter:
       - SOURCE.txt
+      - DISTRIBUTION-LICENSE
+      - DISTRIBUTION-NOTICE.md
       - LICENSE
       - NOTICE.md
       - stage-sources.json

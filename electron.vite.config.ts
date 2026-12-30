@@ -21,10 +21,13 @@ const copyWallpaperPkg = () => ({
 const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as { version: string }
 const APP_VERSION = JSON.stringify(pkg.version)
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   main: {
     plugins: [externalizeDepsPlugin(), copyWallpaperPkg()],
-    define: { __APP_VERSION__: APP_VERSION },
+    define: {
+      __APP_VERSION__: APP_VERSION,
+      __ANC_DEV_TOOLS__: JSON.stringify(command === 'serve' || process.env.ANC_DEV_TOOLS === '1')
+    },
     build: {
       // scripts/clean-out.mjs 在构建前统一清理三个目标的输出。
       emptyOutDir: false,
@@ -51,4 +54,4 @@ export default defineConfig({
       rollupOptions: { input: { index: resolve(__dirname, 'src/renderer/index.html') } }
     }
   }
-})
+}))

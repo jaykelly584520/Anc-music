@@ -1,10 +1,13 @@
 {
   "name": "anc-music-desktop",
-  "version": "2.14.24",
+  "version": "2.14.25",
   "description": "Anc 桌面音乐播放器",
   "main": "./out/main/index.js",
   "author": "有朝｜設計事務所",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "scripts": {
     "test": "node --experimental-strip-types --test --test-concurrency=3 tests/*.test.mjs",
     "test:lyrics": "node --experimental-strip-types --test tests/*lyrics.test.mjs",
@@ -24,13 +27,13 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "budoux": "0.9.3",
     "electron": "^45.3.1",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "fflate": "0.8.3",
     "ffmpeg-static": "^5.3.0",
     "framer-motion": "13.4.3",
+    "happy-dom": "21.0.4",
     "i18next": "26.4.2",
     "lucide-react": "1.48.0",
     "music-metadata": "^12.5.0",
@@ -45,6 +48,19 @@
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "zustand": "^5.1.0"
+  },
+  "overrides": {
+    "semver@7": "7.8.6",
+    "app-builder-lib": {
+      "tar": "8.2.3",
+      "minimatch@10": "11.0.31"
+    },
+    "@electron/universal": {
+      "minimatch@9": "11.0.31"
+    },
+    "@electron/rebuild": {
+      "node-gyp": "13.2.0"
+    }
   },
   "dependencies": {
     "@paper-design/shaders-react": "^0.0.82",

@@ -56,6 +56,9 @@ jobs:
       - name: 类型检查
         run: npm run typecheck
 
+      - name: 回归测试
+        run: npm test
+
       - name: 准备锁定版本的 Electron 运行时
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: ''
